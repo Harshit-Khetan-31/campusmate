@@ -1,0 +1,10 @@
+{
+  "success": true,
+  "data": {
+    "greeting": "Morning, Harshit!",
+    "verdict": "You're fine everywhere except Operating Systems. Attend the next 12 OS classes and you're back to 75%.",
+    "mood": "motivate",
+    "chips": ["can I bunk DBMS?", "what's pending?", "plan my days off"]
+  },
+  "error": null
+}

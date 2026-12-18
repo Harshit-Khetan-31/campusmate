@@ -1,10 +1,12 @@
 {
   "success": true,
   "data": {
-    "reply": "Your DBMS attendance is 31 of 40 (77.5%). You can skip 1 more class and stay at 75%.",
+    "reply": "DBMS is at 77.5% (31 of 40). One bunk left, bhai. Use it only if it's really worth it.",
     "mode": "rules",
+    "mood": "careful",
     "toolsUsed": ["safe_to_skip"],
-    "data": { "subjectCode": "CS301", "canSkip": 1 }
+    "suggestions": ["ok bunking it", "what's pending?", "plan my days off"],
+    "actions": []
   },
   "error": null
 }

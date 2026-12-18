@@ -1,0 +1,18 @@
+/* CampusMate design tokens: the chalkboard look (docs/REFERENCES.md). No blue or purple, no emojis. */
+@theme {
+  --color-board: #1f3a2e;
+  --color-board-dark: #162a21;
+  --color-board-light: #24443a;
+  --color-chalk: #ede6d3;
+  --color-chalk-dim: #b9b3a2;
+  --color-chalk-yellow: #f1c84b;
+  --color-chalk-red: #e8877a;
+  --color-chalk-green: #a8d08d;
+  --color-wood: #7a5233;
+  --color-wood-dark: #3b2716;
+  --color-wall: #e6dac1;
+
+  --font-chalk: 'Cabin Sketch', cursive;
+  --font-hand: 'Kalam', cursive;
+  --font-ui: 'Inter Tight', system-ui, sans-serif;
+}

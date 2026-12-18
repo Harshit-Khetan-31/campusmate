@@ -1,0 +1,11 @@
+{
+  "success": true,
+  "data": [
+    { "fileName": "timetable.csv", "type": "timetable", "rowsRead": 16, "valid": 16, "imported": 16, "preview": [], "errors": [] },
+    { "fileName": "attendance.csv", "type": "attendance-summary", "rowsRead": 5, "valid": 4, "imported": 0, "preview": [],
+      "errors": [ { "row": 3, "field": "attended", "message": "attended (45) cannot be more than total (40)" } ] },
+    { "fileName": "notes.csv", "type": null, "rowsRead": 0, "valid": 0, "imported": 0, "preview": [],
+      "errors": [ { "row": 1, "field": "", "message": "Could not tell what this file is from its headers. See the templates." } ] }
+  ],
+  "error": null
+}

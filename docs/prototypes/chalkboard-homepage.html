@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampusMate chalkboard</title>
+<meta name="claude:search" content="A scroll-driven homepage prototype for a student attendance helper, drawn as a realistic classroom chalkboard with rough chalk lettering, ghost marks of old lessons, chalk dust and a chalk tray. Chalk letters drift toward the viewer, lock onto the board to write 80% attendance, a duster wipes it into the working for how many classes can be skipped, chalk doodles show the features, and the view pulls back into a sunlit classroom where a chat panel opens. Visitors can also draw on the board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cabin+Sketch:wght@400;700&family=Kalam:wght@300;400;700&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--chalk:#EDE6D3;--yellow:#F1C84B;--red:#E8877A;--green:#A8D08D;--ca:0px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:#E6DAC1;color:var(--chalk);font:16px/1.55 'Inter Tight',system-ui,sans-serif}
+#track{height:1000vh}
+#stage{position:sticky;top:0;height:100vh;overflow:hidden;background:#E6DAC1}
+#room{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 40%}
+#board{position:absolute;inset:0;transform-origin:50% 38%;border:clamp(12px,1.8vw,22px) solid #6E4A2D;border-image:repeating-linear-gradient(90deg,#7A5233 0 6px,#6B4529 6px 8px,#86603D 8px 15px,#714C2F 15px 19px) 22;box-shadow:0 30px 60px rgba(40,25,10,.35)}
+#surface{position:absolute;inset:0;overflow:hidden;background:radial-gradient(ellipse 90% 60% at 50% -10%,rgba(255,240,205,.10),transparent 60%),radial-gradient(ellipse at 50% 50%,#24443A 0%,#1F3A2E 55%,#172C22 100%);box-shadow:inset 0 0 140px rgba(0,0,0,.55),inset 0 2px 0 rgba(0,0,0,.6)}
+#surface canvas,#surface svg.full{position:absolute;inset:0;width:100%;height:100%}
+#grain{opacity:.26;mix-blend-mode:screen;pointer-events:none}
+#draw{cursor:crosshair;touch-action:pan-y}
+#dust{pointer-events:none}
+.chalk{font-family:'Cabin Sketch',cursive;color:var(--chalk);filter:url(#rough);text-shadow:var(--ca) 0 0 rgba(232,135,122,.55),calc(var(--ca)*-1) 0 0 rgba(168,208,141,.55)}
+.hand{font-family:'Kalam',cursive}
+#fly{position:absolute;inset:0;perspective:700px;perspective-origin:50% 45%;pointer-events:none;filter:url(#rough)}
+#fly span{position:absolute;left:0;top:0;font-family:'Cabin Sketch',cursive;color:var(--chalk);will-change:transform,opacity}
+.layer{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;pointer-events:none}
+#hero h1{font-size:clamp(44px,7.4vw,104px);line-height:1.02;margin:0;font-weight:700}
+#hero p{font-size:clamp(17px,2vw,22px);margin:18px 0 0;opacity:.9}
+#big{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);width:min(900px,92%);height:clamp(180px,34vh,320px);perspective:700px;pointer-events:none}
+.g{position:absolute;top:0;left:0;font-family:'Cabin Sketch',cursive;font-weight:700;font-size:clamp(120px,24vh,250px);line-height:1}
+#word{position:absolute;left:50%;top:calc(40% + clamp(100px,16vh,170px));transform:translateX(-50%);font-size:clamp(44px,8vh,80px);white-space:nowrap;pointer-events:none}
+#ring{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);width:min(720px,80%);height:clamp(260px,46vh,440px);overflow:visible;pointer-events:none;filter:url(#rough)}
+#work{position:absolute;inset:0;display:grid;place-content:center;gap:clamp(12px,3vh,28px);text-align:left;padding:24px;pointer-events:none}
+#work .l{font-size:clamp(38px,7.5vh,78px);white-space:nowrap;clip-path:inset(0 100% 0 0)}
+#work .l b{color:var(--yellow);font-weight:700}
+#work .s{font-family:'Kalam';font-size:clamp(16px,2.4vh,22px);opacity:0;filter:none;text-shadow:none}
+#uline{position:absolute;overflow:visible;pointer-events:none;filter:url(#rough)}
+#duster{position:absolute;top:30%;width:clamp(130px,16vw,210px);height:clamp(58px,8.4vh,78px);pointer-events:none;display:none}
+#duster .top{position:absolute;inset:0 0 38% 0;background:linear-gradient(#9A6C44,#6E4A2D);border:2px solid #3B2716;border-radius:6px 6px 2px 2px}
+#duster .felt{position:absolute;inset:62% 0 0 0;background:repeating-linear-gradient(90deg,#DCD3BE 0 3px,#CFC5AE 3px 5px);border:2px solid #3B2716;border-top:0}
+#smear{pointer-events:none}
+#feat{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:28px;padding:24px;pointer-events:none}
+#feat .row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(12px,3vw,40px);width:min(1100px,96%)}
+#feat figure{margin:0;text-align:center;opacity:0}
+#feat svg{width:100%;max-width:150px;height:auto;overflow:visible;filter:url(#rough)}
+#feat svg *{fill:none;stroke:var(--chalk);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+#feat figcaption{font-size:clamp(18px,2vw,26px);margin-top:6px}
+#feat figcaption small{display:block;font-family:'Kalam';font-size:clamp(13px,1.3vw,16px);opacity:.85;filter:none}
+#cap{position:absolute;left:50%;bottom:clamp(34px,6vh,56px);transform:translateX(-50%);font-family:'Kalam',cursive;font-size:clamp(17px,2.2vw,24px);width:min(820px,92%);text-align:center;transition:opacity .3s;pointer-events:none}
+#cap b{color:var(--yellow);font-weight:700}
+#chat{position:absolute;inset:0;display:grid;place-items:center;padding:16px;opacity:0;pointer-events:none}
+#chat.on{pointer-events:auto}
+.panel{width:min(880px,100%);text-align:left}
+.panel .who{font-size:clamp(44px,6vw,84px);line-height:1}
+.panel .msg{font-family:'Kalam';font-size:clamp(18px,2.4vw,30px);margin-top:12px;border:2px dashed rgba(237,230,211,.55);padding:14px 18px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chips button{font:clamp(16px,1.7vw,22px) 'Kalam',cursive;color:var(--chalk);background:transparent;border:2px solid rgba(237,230,211,.7);padding:6px 12px;cursor:pointer;min-height:44px}
+.chips button:hover,.chips button:focus-visible{border-color:var(--yellow);color:var(--yellow);outline:none}
+.cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.cta a{font:600 clamp(15px,1.5vw,19px) 'Inter Tight';text-decoration:none;color:var(--chalk);border:2px solid var(--chalk);padding:11px 18px;min-height:44px}
+.cta a.main{background:var(--yellow);border-color:var(--yellow);color:#1F2A1F}
+.cta a:hover,.cta a:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.fine{font-size:clamp(13px,1.2vw,16px);opacity:.8;margin:12px 0 0}
+#tray{position:absolute;left:-1px;right:-1px;bottom:0;height:clamp(14px,2vh,20px);background:linear-gradient(#8C6440,#5E3D24);border-top:2px solid #A47A52;box-shadow:0 -6px 14px rgba(0,0,0,.35);pointer-events:none}
+#tray i{position:absolute;bottom:55%;height:7px;border-radius:3px}
+#tray .d{position:absolute;bottom:50%;width:70px;height:20px;left:62%;background:linear-gradient(#9A6C44 0 60%,#DCD3BE 60%);border:2px solid #3B2716;border-radius:4px 4px 1px 1px}
+#stick{position:absolute;width:44px;height:9px;border-radius:2px 4px 4px 2px;background:linear-gradient(90deg,#F4EFE2,#DDD5C2);box-shadow:0 2px 4px rgba(0,0,0,.4);transform-origin:0 50%;display:none;pointer-events:none}
+#pre{position:fixed;inset:0;background:#1F3A2E;display:grid;place-items:center;z-index:9;transition:opacity .7s,visibility .7s}
+#pre.gone{opacity:0;visibility:hidden}
+#pre .box{display:grid;gap:14px;justify-items:center;text-align:center;padding:24px}
+#pre svg{width:min(520px,86vw);height:auto;overflow:visible;filter:url(#rough)}
+#pre text{font-family:'Cabin Sketch';font-weight:700;font-size:92px;fill:transparent;stroke:#EDE6D3;stroke-width:2.2}
+#pre .count{font-family:'Kalam';font-size:22px}
+#go{font:600 17px 'Inter Tight';background:var(--yellow);color:#1F2A1F;border:0;padding:14px 26px;cursor:pointer;visibility:hidden;min-height:48px}
+#go.show{visibility:visible}#go:focus-visible{outline:3px solid var(--chalk);outline-offset:3px}
+#hint{position:absolute;right:28px;bottom:clamp(28px,4vh,40px);font-family:'Kalam';font-size:18px;opacity:.85;pointer-events:none}
+@media(max-width:700px){#feat .row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="2" seed="3" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="3.2" xChannelSelector="R" yChannelSelector="G" result="d"/>
+    <feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" seed="9" result="g"/>
+    <feColorMatrix in="g" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -1.5 1.6" result="m"/>
+    <feComposite in="d" in2="m" operator="in"/>
+  </filter>
+</svg>
+
+<div id="pre" role="dialog" aria-label="Loading">
+  <div class="box">
+    <svg viewBox="0 0 560 120" aria-hidden="true"><text id="ptext" x="280" y="95" text-anchor="middle" stroke-dasharray="900" stroke-dashoffset="900">CampusMate</text></svg>
+    <div class="count" id="count">Cleaning the board... 0%</div>
+    <button id="go">Take a seat</button>
+  </div>
+</div>
+
+<div id="track">
+ <div id="stage">
+  <svg id="room" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EFE5D0"/><stop offset="1" stop-color="#DCCDAE"/></linearGradient>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBEFD2"/><stop offset="1" stop-color="#F2D49A"/></linearGradient>
+      <linearGradient id="beam" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF3D6" stop-opacity=".55"/><stop offset="1" stop-color="#FFF3D6" stop-opacity="0"/></linearGradient>
+    </defs>
+    <rect width="1600" height="900" fill="url(#wall)"/>
+    <rect y="600" width="1600" height="160" fill="#D3BE98"/><rect y="600" width="1600" height="6" fill="#B79D73"/>
+    <g>
+      <rect x="40" y="130" width="280" height="400" fill="#7A5233"/><rect x="56" y="146" width="248" height="368" fill="url(#sky)"/>
+      <clipPath id="win"><rect x="56" y="146" width="248" height="368"/></clipPath><g clip-path="url(#win)" fill="#7FA35B" stroke="#3B2716" stroke-width="2"><circle cx="110" cy="470" r="60"/><circle cx="190" cy="490" r="50"/><circle cx="270" cy="460" r="58"/></g>
+      <rect x="176" y="146" width="8" height="368" fill="#7A5233"/><rect x="56" y="326" width="248" height="8" fill="#7A5233"/>
+      <rect x="30" y="526" width="300" height="16" fill="#86603D"/>
+    </g>
+    <polygon points="304,150 304,520 980,900 560,900" fill="url(#beam)"/>
+    <g transform="translate(1290,170)"><circle r="44" fill="#FBF5EA" stroke="#3B2716" stroke-width="5"/><line x1="0" y1="0" x2="0" y2="-30" stroke="#3B2716" stroke-width="4" stroke-linecap="round"/><line x1="0" y1="0" x2="-20" y2="-12" stroke="#3B2716" stroke-width="5" stroke-linecap="round"/><circle r="4" fill="#C8553D"/></g>
+    <g><rect x="1170" y="270" width="240" height="180" fill="#B88A5A" stroke="#6E4A2D" stroke-width="8"/>
+      <rect x="1190" y="290" width="70" height="90" fill="#FBF5EA" transform="rotate(-4 1225 335)"/><rect x="1280" y="300" width="100" height="64" fill="#F6E3A8" transform="rotate(3 1330 332)"/><rect x="1260" y="378" width="80" height="58" fill="#FBF5EA" transform="rotate(-2 1300 407)"/>
+      <circle cx="1225" cy="296" r="5" fill="#C8553D"/><circle cx="1330" cy="306" r="5" fill="#5E8C4A"/><circle cx="1300" cy="384" r="5" fill="#C8553D"/></g>
+    <g><rect x="1440" y="290" width="140" height="470" fill="#7A5233" stroke="#3B2716" stroke-width="4"/><rect x="1458" y="310" width="104" height="180" fill="#86603D" stroke="#3B2716" stroke-width="2"/><circle cx="1462" cy="540" r="8" fill="#F1C84B" stroke="#3B2716" stroke-width="2"/></g>
+    <rect y="760" width="1600" height="140" fill="#B48A5E"/>
+    <g id="planks" stroke="#9C7448" stroke-width="2"></g>
+    <g fill="#9C6B43" stroke="#3B2716" stroke-width="3">
+      <rect x="560" y="690" width="480" height="40"/><rect x="580" y="730" width="440" height="60" fill="#86603D"/>
+      <rect x="60" y="780" width="380" height="28"/><rect x="80" y="808" width="16" height="100"/><rect x="404" y="808" width="16" height="100"/>
+      <rect x="1160" y="780" width="380" height="28"/><rect x="1180" y="808" width="16" height="100"/><rect x="1504" y="808" width="16" height="100"/>
+    </g>
+    <g transform="translate(620,676)"><rect width="60" height="14" fill="#C8553D" stroke="#3B2716" stroke-width="2"/><rect x="4" y="-12" width="54" height="12" fill="#5E8C4A" stroke="#3B2716" stroke-width="2"/></g>
+  </svg>
+
+  <div id="board">
+   <div id="surface">
+    <canvas id="ghost" aria-hidden="true"></canvas>
+    <svg id="grain" class="full" aria-hidden="true"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .93  0 0 0 0 .9  0 0 0 0 .83  0 0 0 .5 0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>
+    <canvas id="draw" aria-label="Chalkboard you can draw on"></canvas>
+    <canvas id="smear" aria-hidden="true"></canvas>
+    <div id="fly"></div>
+
+    <div class="layer" id="hero"><div><h1 class="chalk">Your attendance,<br>finally clear.</h1><p class="hand">Scroll to start the lesson. Or grab the chalk and draw.</p></div></div>
+
+    <div id="big" aria-hidden="true"><span class="g chalk" id="g8">8</span><span class="g chalk" id="g0">0</span><span class="g chalk" id="gp">%</span></div>
+    <svg id="ring" viewBox="0 0 720 440" preserveAspectRatio="none" aria-hidden="true"><path id="ringp" d="M360 30 C600 24 700 130 690 230 C680 360 520 420 340 414 C150 408 24 330 30 210 C36 100 170 34 380 40" fill="none" stroke="#F1C84B" stroke-width="6" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/></svg>
+    <div id="word" class="chalk">attendance</div>
+
+    <div id="work" aria-hidden="true">
+      <div class="l chalk" id="w1">32 / 40 = <b>80%</b></div>
+      <div class="l chalk" id="w2">rule 75% &rarr; <span id="bunk">can bunk 2</span></div>
+      <div class="s" id="w3">largest k with 100 &times; 32 &ge; 75 &times; (40 + k) &nbsp;&rarr;&nbsp; k = 2</div>
+    </div>
+    <svg id="uline" aria-hidden="true"><path id="ulp" d="" fill="none" stroke="#F1C84B" stroke-width="5" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/></svg>
+
+    <div id="feat" aria-hidden="true"><div class="row">
+      <figure><svg viewBox="0 0 120 120"><rect x="14" y="22" width="92" height="84" rx="6" pathLength="1"/><path d="M14 46 H106 M38 12 V32 M82 12 V32 M34 66 h12 M56 66 h12 M78 66 h12 M34 86 h12 M56 86 h12" pathLength="1"/></svg><figcaption class="chalk">Attendance<small>status in words</small></figcaption></figure>
+      <figure><svg viewBox="0 0 120 120"><circle cx="60" cy="62" r="46" pathLength="1"/><path d="M60 62 V32 M60 62 L82 74 M60 8 v6" pathLength="1"/></svg><figcaption class="chalk">Bunk planner<small>full days off</small></figcaption></figure>
+      <figure><svg viewBox="0 0 120 120"><path d="M16 100 h88 M22 100 V40 h18 v60 M46 100 V28 h18 v72 M70 100 l14 -66 l16 4 l-14 62" pathLength="1"/></svg><figcaption class="chalk">Deadlines<small>what's due, how soon</small></figcaption></figure>
+      <figure><svg viewBox="0 0 120 120"><path d="M28 10 h48 l20 20 v80 h-68 z M42 46 h40 M42 64 h40 M42 82 h22 M74 84 l8 8 l16 -20" pathLength="1"/></svg><figcaption class="chalk">Exams<small>countdown to each</small></figcaption></figure>
+      <figure><svg viewBox="0 0 120 120"><path d="M14 104 V16 M14 104 H108 M22 88 L44 70 L62 78 L86 44 L104 30 M90 30 h14 v14" pathLength="1"/></svg><figcaption class="chalk">GPA<small>target for next sem</small></figcaption></figure>
+    </div></div>
+
+    <section id="chat" aria-label="Chat with Mate"><div class="panel">
+      <div class="who chalk">Ask Mate.</div>
+      <div class="msg">Hey! I'm Mate. Add your timetable and attendance once, and I'll tell you where you're safe, where you need to show up, and which days you can take fully off. What do you want to know?</div>
+      <div class="chips"><button>/can I bunk tomorrow?</button><button>/what's pending</button><button>/how's my attendance</button><button>/plan my days off</button></div>
+      <div class="cta"><a href="#" class="main">Try with sample data</a><a href="#">Sign up</a><a href="#">Log in</a></div>
+      <p class="fine">Prototype of the homepage. In the app, every number comes from your own imported data. Confirm on the official portal.</p>
+    </div></section>
+
+    <div id="duster" aria-hidden="true"><div class="top"></div><div class="felt"></div></div>
+    <div id="stick" aria-hidden="true"></div>
+    <canvas id="dust" aria-hidden="true"></canvas>
+    <div id="cap"></div>
+    <div id="hint" class="hand">Scroll</div>
+    <div id="tray" aria-hidden="true"><i style="left:12%;width:46px;background:#F4EFE2"></i><i style="left:17%;width:30px;background:#F1C84B"></i><i style="left:21%;width:38px;background:#E8877A"></i><span class="d" id="trayd"></span></div>
+   </div>
+  </div>
+ </div>
+</div>
+
+<script>
+{
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)), ease=t=>1-Math.pow(1-t,3), seg=(p,a,b)=>cl((p-a)/(b-a));
+const $=id=>document.getElementById(id);
+const board=$('board'),surface=$('surface'),fly=$('fly'),hero=$('hero'),cap=$('cap'),chat=$('chat'),room=$('room');
+const ghost=$('ghost'),draw=$('draw'),smear=$('smear'),dust=$('dust');
+const gx=ghost.getContext('2d'),dx=draw.getContext('2d'),sx=smear.getContext('2d'),px=dust.getContext('2d');
+let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+// floor planks
+$('planks').innerHTML=Array.from({length:9},(_,i)=>`<line x1="0" y1="${775+i*16}" x2="1600" y2="${775+i*16}"/>`).join('');
+
+// canvas sizing
+let W=0,H=0,DPR=1;
+function sizeCanvases(){
+ const r=surface.getBoundingClientRect(); W=surface.clientWidth; H=surface.clientHeight; DPR=Math.min(devicePixelRatio||1,1.5);
+ for(const c of [ghost,draw,smear,dust]){const keep=c===draw&&c.width?dx.getImageData(0,0,c.width,c.height):null;c.width=W*DPR;c.height=H*DPR;c.getContext('2d').setTransform(DPR,0,0,DPR,0,0);if(keep)dx.putImageData(keep,0,0)}
+ paintGhost();
+}
+// faint marks of earlier lessons
+function paintGhost(){
+ seed=11; gx.clearRect(0,0,W,H);
+ gx.strokeStyle='rgba(237,230,211,.035)';gx.lineCap='round';
+ for(let i=0;i<9;i++){gx.lineWidth=60+rnd()*60;gx.beginPath();const y=rnd()*H;gx.moveTo(-50,y);gx.bezierCurveTo(W*.3,y-120+rnd()*240,W*.6,y-120+rnd()*240,W+50,y+rnd()*100-50);gx.stroke()}
+ const old=['f(x) = x\u00B2 + 3x','\u03A3 i = n(n+1)/2','3NF','SELECT * FROM','O(n log n)','\u222B sin x dx','DBMS unit 3','V = IR','p \u2192 q','Mon: lab'];
+ gx.fillStyle='rgba(237,230,211,.07)';
+ old.forEach(t=>{gx.save();gx.translate(rnd()*W,rnd()*H);gx.rotate((rnd()-.5)*.2);gx.font=`${22+rnd()*34}px Kalam`;gx.filter='blur(1.4px)';gx.fillText(t,0,0);gx.restore()});
+ gx.filter='none';
+}
+
+// chalk dust particles
+const P=[];
+function puff(x,y,n,spread=1,up=0){if(reduce)return;for(let i=0;i<n&&P.length<700;i++)P.push({x:x+(Math.random()-.5)*14*spread,y:y+(Math.random()-.5)*10*spread,vx:(Math.random()-.5)*1.2*spread,vy:(Math.random()-.2)*0.9*spread-up,l:1,s:.6+Math.random()*2.2})}
+const motes=Array.from({length:reduce?0:36},()=>({x:Math.random(),y:Math.random(),v:.0002+Math.random()*.0004,s:.6+Math.random()*1.4,o:Math.random()*6}));
+function drawDust(now){
+ px.clearRect(0,0,W,H);
+ for(const m of motes){m.y-=m.v;m.x+=Math.sin(now/3000+m.o)*.0003;if(m.y<-.02){m.y=1.02;m.x=Math.random()}px.fillStyle=`rgba(255,244,220,${.18+.12*Math.sin(now/900+m.o)})`;px.beginPath();px.arc(m.x*W,m.y*H,m.s,0,7);px.fill()}
+ for(let i=P.length-1;i>=0;i--){const q=P[i];q.x+=q.vx;q.y+=q.vy;q.vy+=.025;q.vx*=.98;q.l-=.012;if(q.l<=0){P.splice(i,1);continue}px.fillStyle=`rgba(237,230,211,${q.l*.55})`;px.beginPath();px.arc(q.x,q.y,q.s,0,7);px.fill()}
+}
+
+// draw on the board with chalk
+let drawing=false,last=null;
+function chalkLine(a,b){const d=Math.hypot(b.x-a.x,b.y-a.y),n=Math.max(1,d/1.5);for(let i=0;i<n;i++){const t=i/n,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;for(let k=0;k<3;k++){dx.fillStyle=`rgba(237,230,211,${.25+Math.random()*.45})`;dx.fillRect(x+(Math.random()-.5)*4.5,y+(Math.random()-.5)*4.5,1.3,1.3)}}if(Math.random()<.3)puff(b.x,b.y,1,.5)}
+const pos=e=>{const r=draw.getBoundingClientRect(),s=draw.clientWidth/r.width;return{x:(e.clientX-r.left)*s,y:(e.clientY-r.top)*s}};
+draw.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;drawing=true;last=pos(e);draw.setPointerCapture(e.pointerId)});
+draw.addEventListener('pointermove',e=>{if(!drawing)return;const p=pos(e);chalkLine(last,p);last=p});
+addEventListener('pointerup',()=>drawing=false);
+
+// loose chalk letters
+const chars='AT8%0/DBMS31OS4075GPAbunkLAB?'.split('');
+seed=7;
+const L=Array.from({length:46},(_,i)=>({c:chars[i%chars.length],x:rnd()*100,y:rnd()*100,z:-2400+rnd()*2200,r:(rnd()-.5)*60,s:28+rnd()*70}));
+fly.innerHTML=L.map(l=>`<span style="font-size:${l.s}px">${l.c}</span>`).join('');
+const spans=[...fly.children];
+const G=[{el:$('g8'),fx:.27,sx:-.6,sy:-.5,sz:-900,r:-70},{el:$('g0'),fx:.42,sx:.7,sy:.6,sz:-1400,r:80},{el:$('gp'),fx:.57,sx:.1,sy:-.9,sz:-1100,r:-40}];
+const caps=[[.22,.42,'This number is <b>yours</b>. Computed from your own data, not guessed.'],[.44,.64,'Ask <b>"can I bunk?"</b> in plain words. Mate shows the real maths.'],[.66,.8,'Five things you check every week. <b>One place.</b>']];
+let lastCap=null,locked=false,lastScroll=0,vel=0,prevWipe=0,burstDone={};
+const stick=$('stick');
+const rel=el=>{const a=el.getBoundingClientRect(),b=surface.getBoundingClientRect(),s=surface.clientWidth/b.width;return{x:(a.left-b.left)*s,y:(a.top-b.top)*s,w:a.width*s,h:a.height*s}};
+function chalkAt(el,t){ // chalk stick follows the writing edge
+ if(t<=0||t>=1)return false; const r=rel(el), x=r.x+r.w*t, y=r.y+r.h*(.55+Math.sin(t*60)*.18);
+ stick.style.display='block'; stick.style.left=x+'px'; stick.style.top=y+'px'; stick.style.transform=`rotate(${-35+Math.sin(t*40)*6}deg)`;
+ puff(x,y,2,.5); return true;
+}
+
+function frame(now=performance.now()){
+ const max=document.documentElement.scrollHeight-innerHeight, sy=scrollY, p=max>0?cl(sy/max):0;
+ vel=vel*.85+(sy-lastScroll)*.15; lastScroll=sy;
+ document.documentElement.style.setProperty('--ca',reduce?'0px':Math.min(6,Math.abs(vel)*.05).toFixed(2)+'px');
+ let writing=false;
+ // hero letters drift toward the viewer
+ const d=seg(p,0,.3);
+ spans.forEach((s,i)=>{const l=L[i];const z=l.z+d*2600+(reduce?0:Math.sin(now/1300+i)*30);const o=z>200?cl(1-(z-200)/300):cl((z+2400)/600);
+  s.style.transform=`translate3d(${l.x/100*W}px,${l.y/100*H}px,${z}px) rotate(${l.r+d*40}deg)`;s.style.opacity=(o*.85*(1-seg(p,.3,.36))).toFixed(3)});
+ hero.style.opacity=1-seg(p,.12,.22); hero.style.transform=`scale(${1+seg(p,.12,.22)*.4})`;
+ // 80% glyphs lock in, with a puff of dust as each lands
+ const k=ease(seg(p,.2,.32)), big=$('big'), BW=big.clientWidth, wipe=seg(p,.44,.52);
+ G.forEach((g,i)=>{const tx=g.fx*BW;g.el.style.transform=`translate3d(${tx+g.sx*W*(1-k)}px,${g.sy*H*(1-k)}px,${g.sz*(1-k)}px) rotate(${g.r*(1-k)}deg)`;
+  g.el.style.opacity=(k>0?Math.min(1,k*1.5):0)*(1-wipe)});
+ if(k>.97&&!locked){locked=true;G.forEach(g=>{const r=rel(g.el);puff(r.x+r.w/2,r.y+r.h*.85,40,2.4,.4)})} if(k<.9)locked=false;
+ const wd=seg(p,.31,.37); $('word').style.clipPath=`inset(-20% ${100-wd*100}% -20% 0)`; $('word').style.opacity=1-wipe;
+ if(wipe===0)writing=chalkAt($('word'),wd)||writing;
+ $('ringp').style.strokeDashoffset=1-seg(p,.36,.42); $('ring').style.opacity=1-wipe;
+ // duster wipes the board (and your doodles), leaving a smear
+ const du=$('duster'); const dX=-.25*W+wipe*1.4*W;
+ du.style.display=(wipe>0&&wipe<1)?'block':'none'; du.style.left=dX+'px'; du.style.transform=`rotate(${-8+wipe*16}deg)`;
+ $('trayd').style.opacity=(wipe>0&&wipe<1)?0:1;
+ if(wipe>prevWipe&&wipe<1){const x0=-.25*W+prevWipe*1.4*W,x1=dX+du.offsetWidth;dx.clearRect(x0,0,x1-x0,H);
+  sx.fillStyle='rgba(237,230,211,.05)';const top=H*.3-40;for(let x=x0;x<x1;x+=6)sx.fillRect(x,top+Math.sin(x/90)*30,6,du.offsetHeight+80);
+  puff(x1,H*.3+du.offsetHeight,6,2,0)}
+ if(wipe<prevWipe&&wipe===0)sx.clearRect(0,0,W,H);
+ prevWipe=wipe; smear.style.opacity=1-seg(p,.6,.8);
+ // working written on, with the chalk stick
+ const w1=seg(p,.52,.56),w2=seg(p,.56,.6),w3=seg(p,.6,.62),wf=seg(p,.64,.67);
+ $('w1').style.clipPath=`inset(-20% ${100-w1*100}% -20% 0)`;$('w2').style.clipPath=`inset(-20% ${100-w2*100}% -20% 0)`;$('w3').style.opacity=w3;
+ writing=chalkAt($('w1'),w1)||chalkAt($('w2'),w2)||writing;
+ const br=rel($('bunk')),ul=$('uline');ul.style.left=br.x+'px';ul.style.top=(br.y+br.h-4)+'px';ul.setAttribute('width',br.w);ul.setAttribute('height',14);
+ $('ulp').setAttribute('d',`M2 6 Q${br.w*.3} 12 ${br.w*.55} 5 T${br.w-2} 7`);$('ulp').style.strokeDashoffset=1-seg(p,.6,.63);
+ $('work').style.opacity=1-wf; ul.style.opacity=1-wf;
+ // doodles drawn one by one
+ const figs=[...document.querySelectorAll('#feat figure')], ff=seg(p,.8,.84);
+ figs.forEach((f,i)=>{const t=seg(p,.67+i*.024,.7+i*.024);f.style.opacity=(t>0?1:0)*(1-ff);
+  f.querySelectorAll('[pathLength]').forEach(e=>{e.style.strokeDasharray=1;e.style.strokeDashoffset=1-t});
+  if(t>0&&t<1){const r=rel(f.querySelector('svg'));puff(r.x+r.w*(.2+t*.6),r.y+r.h*(.3+Math.sin(t*20)*.3),2,.6)}});
+ // section transitions: a burst of chalk dust across the board
+ [[.215,'a'],[.44,'b'],[.66,'c'],[.82,'d']].forEach(([at,id])=>{if(p>at&&!burstDone[id]){burstDone[id]=1;for(let i=0;i<16;i++)puff(Math.random()*W,H*.2+Math.random()*H*.6,8,3,.3)}if(p<at-.02)burstDone[id]=0});
+ // pull back into the classroom
+ const pb=ease(seg(p,.84,.94)), sc=1-pb*(innerWidth<700?0.1:0.34);
+ board.style.transform=`translateY(${-pb*6}%) scale(${sc})`; room.style.transform=`scale(${1.25-pb*.25})`;
+ const c=seg(p,.92,.97); chat.style.opacity=c; chat.classList.toggle('on',c>.6); draw.style.pointerEvents=c>.3?'none':'auto';
+ let t=''; caps.forEach(([a,b,s])=>{if(p>=a&&p<b)t=s}); if(t!==lastCap){cap.innerHTML=t;lastCap=t}
+ $('hint').style.opacity=p>.02?0:.85;
+ if(!writing)stick.style.display='none';
+ drawDust(now);
+}
+lastScroll=scrollY; sizeCanvases(); addEventListener('resize',()=>{sizeCanvases();frame()});
+let raf=0;function loop(n){frame(n);raf=requestAnimationFrame(loop)}raf=requestAnimationFrame(loop);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelAnimationFrame(raf);else raf=requestAnimationFrame(loop)});
+document.fonts&&document.fonts.ready.then(paintGhost);
+
+// preloader: the name is written in chalk
+const pre=$('pre'),cnt=$('count'),go=$('go'),pt=$('ptext');
+const done=()=>{cnt.textContent='Board is clean. 100%';pt.style.strokeDashoffset=0;pt.style.fill='#EDE6D3';go.classList.add('show');go.focus()};
+if(reduce)done();else{const st=performance.now();(function tick(n){const k=cl((n-st)/2000);cnt.textContent='Cleaning the board... '+Math.round(k*100)+'%';pt.style.strokeDashoffset=900*(1-k);pt.style.fill=`rgba(237,230,211,${seg(k,.75,1)})`;k<1?requestAnimationFrame(tick):done()})(st)}
+go.addEventListener('click',()=>{pre.classList.add('gone');scrollTo(0,0)});
+}
+</script>
+</body>
+</html>

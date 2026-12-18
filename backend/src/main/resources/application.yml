@@ -1,0 +1,55 @@
+# CampusMate backend configuration. Secrets never live here: they come from environment variables
+# (Render dashboard in prod) or, for local dev, from ../secrets/.env (git-ignored).
+spring:
+  application:
+    name: campusmate
+  config:
+    # Local dev: read KEY=value lines from the git-ignored secrets file. "optional:" = fine if missing (prod).
+    import: optional:file:../secrets/.env[.properties]
+  datasource:
+    url: ${DATABASE_URL}            # JDBC form: jdbc:postgresql://<host>/<db>?sslmode=require
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5          # Neon free tier: keep connections few
+      connection-timeout: 20000     # Neon may need a few seconds to wake a suspended compute
+  jpa:
+    open-in-view: false             # no lazy DB access while rendering JSON
+    hibernate:
+      ddl-auto: validate            # schema only changes through Flyway migrations
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true                   # runs db/migration/V*__*.sql on startup
+  servlet:
+    multipart:
+      max-file-size: 2MB            # one import file
+      max-request-size: 10MB        # several files dropped at once
+
+server:
+  port: ${PORT:8080}                # Render injects PORT
+  servlet:
+    context-path: /api              # every endpoint lives under /api
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}        # HS256 key, at least 32 characters (secrets/.env or Render dashboard)
+    ttl-hours: 24
+  groq:
+    api-key: ${GROQ_API_KEY:}       # optional: without it Mate uses the rule-based engine
+    base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+    model: ${GROQ_MODEL:llama-3.3-70b-versatile}
+  frontend-origin: ${FRONTEND_ORIGIN:http://localhost:5173}
+  zone: Asia/Kolkata

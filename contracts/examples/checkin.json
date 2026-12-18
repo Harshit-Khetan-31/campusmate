@@ -1,0 +1,17 @@
+{
+  "request": { "entries": [ { "date": "2026-12-19", "start": "09:00", "subjectCode": "CS301", "status": "BUNKED" } ] },
+  "response": {
+    "success": true,
+    "data": {
+      "saved": 1,
+      "summary": {
+        "asOf": "2026-12-19", "pendingCount": 0, "thresholdPercent": 75,
+        "overall": { "attended": 152, "total": 193, "percent": 78.8, "status": "WARNING" },
+        "subjects": [
+          { "subjectCode": "CS301", "subjectName": "DBMS", "attended": 31, "total": 41, "percent": 75.6, "status": "WARNING", "canSkip": 0, "mustAttend": 0, "reachable": true }
+        ]
+      }
+    },
+    "error": null
+  }
+}

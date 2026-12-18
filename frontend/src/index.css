@@ -1,0 +1,15 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+
+html, body, #root { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-board);
+  color: var(--color-chalk);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: 3px solid var(--color-chalk-yellow); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

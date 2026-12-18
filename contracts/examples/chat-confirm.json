@@ -1,0 +1,15 @@
+{
+  "success": true,
+  "data": {
+    "reply": "Theek hai. Tap below once you've actually skipped it and I'll update DBMS for today.",
+    "mode": "rules",
+    "mood": "careful",
+    "toolsUsed": ["safe_to_skip"],
+    "suggestions": ["how's my attendance?"],
+    "actions": [
+      { "label": "Mark DBMS today (09:00) as bunked", "type": "CHECKIN",
+        "entry": { "date": "2026-12-19", "start": "09:00", "subjectCode": "CS301", "status": "BUNKED" } }
+    ]
+  },
+  "error": null
+}

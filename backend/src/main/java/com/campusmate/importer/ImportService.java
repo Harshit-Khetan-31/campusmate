@@ -1,0 +1,557 @@
+package com.campusmate.importer;
+
+import com.campusmate.attendance.AttendanceBaseline;
+import com.campusmate.attendance.AttendanceBaselineRepository;
+import com.campusmate.attendance.AttendanceRecord;
+import com.campusmate.attendance.AttendanceRecordRepository;
+import com.campusmate.attendance.RecordSource;
+import com.campusmate.attendance.RecordStatus;
+import com.campusmate.attendance.Subject;
+import com.campusmate.attendance.SubjectRepository;
+import com.campusmate.common.CampusMateException;
+import com.campusmate.common.ErrorCode;
+import com.campusmate.deadline.Deadline;
+import com.campusmate.deadline.DeadlineRepository;
+import com.campusmate.exam.Exam;
+import com.campusmate.exam.ExamRepository;
+import com.campusmate.gpa.Grade;
+import com.campusmate.gpa.GradeRepository;
+import com.campusmate.gpa.domain.GradeScale;
+import com.campusmate.importer.TableReader.Table;
+import com.campusmate.planner.Holiday;
+import com.campusmate.planner.HolidayRepository;
+import com.campusmate.timetable.Kind;
+import com.campusmate.timetable.TimetableSlot;
+import com.campusmate.timetable.TimetableSlotRepository;
+import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Imports a student's own files. Every row is checked; a file with any bad row is never partly saved
+ * (one transaction per import). Also used by quick-add and the one-click sample data.
+ */
+@Service
+public class ImportService {
+
+    public record RowError(int row, String field, String message) {
+    }
+
+    public record ImportResult(String fileName, String type, int rowsRead, int valid, int imported,
+                               List<Map<String, String>> preview, List<RowError> errors) {
+    }
+
+    /** A file or sheet to import, with its type already known. */
+    public record Source(String name, Table table, ImportType type) {
+    }
+
+    // Parsed rows, one record per type.
+    record SubjectRow(String code, String name, int credits, String faculty) { }
+    record SlotRow(DayOfWeek weekday, LocalTime start, LocalTime end, String code, String room, Kind kind) { }
+    record DailyRow(LocalDate date, String code, RecordStatus status) { }
+    record SummaryRow(String code, int attended, int total, LocalDate asOf) { }
+    record DeadlineRow(String title, String code, LocalDate due) { }
+    record ExamRow(String code, String name, LocalDate date, LocalTime start, String room) { }
+    record GradeRow(int semester, String code, int credits, String grade) { }
+    record HolidayRow(LocalDate date, String name) { }
+
+    record Parsed(Source source, List<Object> items, List<Map<String, String>> preview, List<RowError> errors) {
+        ImportResult result(int imported) {
+            return new ImportResult(source.name(), source.type() == null ? null : source.type().slug(),
+                    source.table() == null ? 0 : source.table().rows().size(), items.size(), imported,
+                    preview, errors);
+        }
+    }
+
+    private final SubjectRepository subjects;
+    private final TimetableSlotRepository slots;
+    private final AttendanceBaselineRepository baselines;
+    private final AttendanceRecordRepository records;
+    private final DeadlineRepository deadlines;
+    private final ExamRepository exams;
+    private final GradeRepository grades;
+    private final HolidayRepository holidays;
+    private final Clock clock;
+
+    public ImportService(SubjectRepository subjects, TimetableSlotRepository slots, AttendanceBaselineRepository baselines,
+                         AttendanceRecordRepository records, DeadlineRepository deadlines, ExamRepository exams,
+                         GradeRepository grades, HolidayRepository holidays, Clock clock) {
+        this.subjects = subjects;
+        this.slots = slots;
+        this.baselines = baselines;
+        this.records = records;
+        this.deadlines = deadlines;
+        this.exams = exams;
+        this.grades = grades;
+        this.holidays = holidays;
+        this.clock = clock;
+    }
+
+    // ---------------------------------------------------------------- single-type import
+
+    @Transactional(readOnly = true)
+    public ImportResult preview(long userId, String fileName, byte[] bytes, String typeSlug) {
+        Source src = single(fileName, bytes, typeSlug);
+        return parse(src, knownCodes(userId)).result(0);
+    }
+
+    @Transactional
+    public ImportResult commit(long userId, String fileName, byte[] bytes, String typeSlug, boolean replace) {
+        Source src = single(fileName, bytes, typeSlug);
+        Parsed p = parse(src, knownCodes(userId));
+        if (!p.errors().isEmpty()) {
+            RowError first = p.errors().get(0);
+            throw new CampusMateException(ErrorCode.IMPORT_INVALID, p.errors().size() + " row(s) need fixing, nothing was saved. "
+                    + "First one: row " + first.row() + ", " + first.message() + ".");
+        }
+        return p.result(save(userId, p, replace));
+    }
+
+    // ---------------------------------------------------------------- many files at once
+
+    /** Detects each file's (or sheet's) type, imports subjects first, saves every clean file in one transaction. */
+    @Transactional
+    public List<ImportResult> auto(long userId, List<NamedFile> files, boolean commit, boolean replace) {
+        List<ImportResult> results = new ArrayList<>();
+        List<Source> sources = new ArrayList<>();
+        for (NamedFile f : files) {
+            List<Table> tables;
+            try {
+                tables = TableReader.read(f.name(), f.bytes());
+            } catch (CampusMateException e) {
+                results.add(new ImportResult(f.name(), null, 0, 0, 0, List.of(), List.of(new RowError(1, "", e.getMessage()))));
+                continue;
+            }
+            for (Table t : tables) {
+                String name = tables.size() > 1 ? f.name() + " / " + t.name() : f.name();
+                ImportType type = TypeDetector.detect(t.headers(), t.name()).orElse(null);
+                if (type == null) {
+                    if (!t.rows().isEmpty() || tables.size() == 1) {
+                        results.add(new ImportResult(name, null, t.rows().size(), 0, 0, List.of(), List.of(new RowError(1, "",
+                                "Could not tell what this file is from its headers. Download a template to see the columns."))));
+                    }
+                    continue;
+                }
+                sources.add(new Source(name, t, type));
+            }
+        }
+        sources.sort(Comparator.comparingInt(s -> ImportType.ORDER.indexOf(s.type())));
+        Set<String> known = knownCodes(userId);
+        for (Source s : sources) {
+            Parsed p = parse(s, known);
+            boolean clean = p.errors().isEmpty();
+            if (s.type() == ImportType.SUBJECTS && clean) {
+                p.items().forEach(i -> known.add(((SubjectRow) i).code()));
+            }
+            results.add(p.result(commit && clean ? save(userId, p, replace) : 0));
+        }
+        return results;
+    }
+
+    public record NamedFile(String name, byte[] bytes) {
+    }
+
+    // ---------------------------------------------------------------- shared by quick add and sample data
+
+    /** Parses and saves already-read sources in import order; any bad row fails the whole call. */
+    @Transactional
+    public Map<String, Integer> importAll(long userId, List<Source> sources, boolean replace) {
+        List<Source> sorted = new ArrayList<>(sources);
+        sorted.sort(Comparator.comparingInt(s -> ImportType.ORDER.indexOf(s.type())));
+        Set<String> known = knownCodes(userId);
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (Source s : sorted) {
+            Parsed p = parse(s, known);
+            if (!p.errors().isEmpty()) {
+                RowError e = p.errors().get(0);
+                throw new CampusMateException(ErrorCode.IMPORT_INVALID, s.name() + " row " + e.row() + ": " + e.message());
+            }
+            if (s.type() == ImportType.SUBJECTS) {
+                p.items().forEach(i -> known.add(((SubjectRow) i).code()));
+            }
+            counts.put(s.type().slug(), save(userId, p, replace));
+        }
+        return counts;
+    }
+
+    /** Deletes every row the user owns (their account stays). */
+    @Transactional
+    public void clearAll(long userId) {
+        records.deleteByUserId(userId);
+        baselines.deleteByUserId(userId);
+        slots.deleteByUserId(userId);
+        deadlines.deleteByUserId(userId);
+        exams.deleteByUserId(userId);
+        grades.deleteByUserId(userId);
+        holidays.deleteByUserId(userId);
+        subjects.deleteByUserId(userId);
+        records.flush();
+    }
+
+    /** Quick add: subjects + attendance totals typed in by hand. Codes are made from names when left blank. */
+    @Transactional
+    public void quickAdd(long userId, List<QuickEntry> entries) {
+        LocalDate today = LocalDate.now(clock);
+        Set<String> used = new HashSet<>();
+        subjects.findByUserIdOrderByCode(userId).forEach(s -> used.add(s.getCode()));
+        for (QuickEntry e : entries) {
+            if (e.attended() > e.total()) {
+                throw new CampusMateException(ErrorCode.VALIDATION_FAILED,
+                        e.name() + ": attended (" + e.attended() + ") cannot be more than total (" + e.total() + ").");
+            }
+            String code = e.code() == null || e.code().isBlank() ? existingOrNewCode(userId, e.name(), used) : e.code().trim().toUpperCase(Locale.ROOT);
+            used.add(code);
+            subjects.findByUserIdAndCode(userId, code).ifPresentOrElse(
+                    s -> s.update(e.name().trim(), s.getCredits(), s.getFaculty()),
+                    () -> subjects.save(new Subject(userId, code, e.name().trim(), 0, null)));
+            baselines.findByUserIdAndSubjectCode(userId, code).ifPresentOrElse(
+                    b -> b.update(e.attended(), e.total(), today),
+                    () -> baselines.save(new AttendanceBaseline(userId, code, e.attended(), e.total(), today)));
+        }
+    }
+
+    public record QuickEntry(String code, String name, int attended, int total) {
+    }
+
+    // ---------------------------------------------------------------- parsing
+
+    private Source single(String fileName, byte[] bytes, String typeSlug) {
+        ImportType type = ImportType.fromSlug(typeSlug)
+                .orElseThrow(() -> new CampusMateException(ErrorCode.VALIDATION_FAILED, "Unknown import type: " + typeSlug));
+        List<Table> tables = TableReader.read(fileName, bytes);
+        Table table = tables.stream().filter(t -> ImportType.fromSlug(t.name()).orElse(null) == type).findFirst()
+                .orElse(tables.isEmpty() ? null : tables.get(0));
+        if (table == null) {
+            throw new CampusMateException(ErrorCode.IMPORT_INVALID, "The file is empty.");
+        }
+        return new Source(fileName, table, type);
+    }
+
+    Parsed parse(Source src, Set<String> knownCodes) {
+        ImportType type = src.type();
+        Table table = src.table();
+        List<Object> items = new ArrayList<>();
+        List<Map<String, String>> preview = new ArrayList<>();
+        List<RowError> errors = new ArrayList<>();
+
+        Set<String> headers = TypeDetector.withSubjectCodeAsCode(table.headers(), type);
+        List<String> missing = type.required().stream().filter(c -> !headers.contains(c)).toList();
+        if (!missing.isEmpty()) {
+            errors.add(new RowError(1, String.join(", ", missing), "Missing column(s): " + String.join(", ", missing)));
+            return new Parsed(src, items, preview, errors);
+        }
+
+        LocalDate today = LocalDate.now(clock);
+        Set<String> seen = new HashSet<>();
+        for (Table.Row row : table.rows()) {
+            String[] field = {""};
+            try {
+                Object item = parseRow(type, row, knownCodes, today, field);
+                String key = dedupeKey(item);
+                if (key != null && !seen.add(key)) {
+                    throw new IllegalArgumentException("duplicate of an earlier row");
+                }
+                items.add(item);
+                if (preview.size() < 20) {
+                    preview.add(row.values());
+                }
+            } catch (IllegalArgumentException e) {
+                errors.add(new RowError(row.line(), field[0], e.getMessage()));
+            }
+        }
+        if (table.rows().isEmpty()) {
+            errors.add(new RowError(1, "", "No rows under the header."));
+        }
+        return new Parsed(src, items, preview, errors);
+    }
+
+    private Object parseRow(ImportType type, Table.Row r, Set<String> known, LocalDate today, String[] field) {
+        return switch (type) {
+            case SUBJECTS -> {
+                String code = f(field, "code", () -> Cells.code(r.get("code").isEmpty() ? r.get("subject_code") : r.get("code")));
+                String name = f(field, "name", () -> Cells.maxLen(Cells.required(r.get("name"), "name"), 120, "name"));
+                int credits = f(field, "credits", () -> r.get("credits").isEmpty() ? 0 : Cells.integer(r.get("credits"), "credits", 0, 40));
+                String faculty = f(field, "faculty", () -> blankToNull(Cells.maxLen(r.get("faculty"), 120, "faculty")));
+                yield new SubjectRow(code, name, credits, faculty);
+            }
+            case TIMETABLE -> {
+                DayOfWeek day = f(field, "weekday", () -> Cells.weekday(r.get("weekday")));
+                LocalTime start = f(field, "start", () -> Cells.time(r.get("start")));
+                LocalTime end = f(field, "end", () -> Cells.time(r.get("end")));
+                if (!end.isAfter(start)) {
+                    field[0] = "end";
+                    throw new IllegalArgumentException("end (" + end + ") must be after start (" + start + ")");
+                }
+                String code = f(field, "subject_code", () -> knownCode(r.get("subject_code"), known));
+                String room = f(field, "room", () -> blankToNull(Cells.maxLen(r.get("room"), 40, "room")));
+                Kind kind = f(field, "kind", () -> kind(r.get("kind")));
+                yield new SlotRow(day, start, end, code, room, kind);
+            }
+            case ATTENDANCE_DAILY -> {
+                LocalDate date = f(field, "date", () -> notFuture(Cells.date(r.get("date")), today));
+                String code = f(field, "subject_code", () -> knownCode(r.get("subject_code"), known));
+                RecordStatus status = f(field, "status", () -> status(r.get("status")));
+                yield new DailyRow(date, code, status);
+            }
+            case ATTENDANCE_SUMMARY -> {
+                String code = f(field, "subject_code", () -> knownCode(r.get("subject_code"), known));
+                int attended = f(field, "attended", () -> Cells.integer(r.get("attended"), "attended", 0, 10000));
+                int total = f(field, "total", () -> Cells.integer(r.get("total"), "total", 0, 10000));
+                if (attended > total) {
+                    field[0] = "attended";
+                    throw new IllegalArgumentException("attended (" + attended + ") cannot be more than total (" + total + ")");
+                }
+                LocalDate asOf = f(field, "as_of", () -> r.get("as_of").isEmpty() ? today : notFuture(Cells.date(r.get("as_of")), today));
+                yield new SummaryRow(code, attended, total, asOf);
+            }
+            case DEADLINES -> {
+                String title = f(field, "title", () -> Cells.maxLen(Cells.required(r.get("title"), "title"), 200, "title"));
+                String code = f(field, "subject_code", () -> r.get("subject_code").isEmpty() ? null : Cells.code(r.get("subject_code")));
+                LocalDate due = f(field, "due_date", () -> Cells.date(r.get("due_date")));
+                yield new DeadlineRow(title, code, due);
+            }
+            case EXAMS -> {
+                String code = f(field, "subject_code", () -> Cells.code(r.get("subject_code")));
+                String name = f(field, "name", () -> Cells.maxLen(Cells.required(r.get("name"), "name"), 120, "name"));
+                LocalDate date = f(field, "date", () -> Cells.date(r.get("date")));
+                LocalTime start = f(field, "start", () -> r.get("start").isEmpty() ? null : Cells.time(r.get("start")));
+                String room = f(field, "room", () -> blankToNull(Cells.maxLen(r.get("room"), 40, "room")));
+                yield new ExamRow(code, name, date, start, room);
+            }
+            case GRADES -> {
+                int sem = f(field, "semester", () -> Cells.integer(r.get("semester"), "semester", 1, 12));
+                String code = f(field, "subject_code", () -> Cells.code(r.get("subject_code")));
+                int credits = f(field, "credits", () -> Cells.integer(r.get("credits"), "credits", 0, 40));
+                String grade = f(field, "grade", () -> grade(r.get("grade")));
+                yield new GradeRow(sem, code, credits, grade);
+            }
+            case HOLIDAYS -> {
+                LocalDate date = f(field, "date", () -> Cells.date(r.get("date")));
+                String name = f(field, "name", () -> Cells.maxLen(Cells.required(r.get("name"), "name"), 120, "name"));
+                yield new HolidayRow(date, name);
+            }
+        };
+    }
+
+    /** Runs one cell parser and remembers which column failed. */
+    private static <T> T f(String[] field, String column, Supplier<T> parse) {
+        field[0] = column;
+        return parse.get();
+    }
+
+    private static String dedupeKey(Object item) {
+        return switch (item) {
+            case SubjectRow s -> "S|" + s.code();
+            case SlotRow s -> "T|" + s.weekday() + "|" + s.start() + "|" + s.code();
+            case DailyRow d -> "D|" + d.date() + "|" + d.code();
+            case SummaryRow s -> "A|" + s.code();
+            case GradeRow g -> "G|" + g.semester() + "|" + g.code();
+            case HolidayRow h -> "H|" + h.date();
+            default -> null;
+        };
+    }
+
+    private static String knownCode(String v, Set<String> known) {
+        String code = Cells.code(v);
+        if (!known.contains(code)) {
+            throw new IllegalArgumentException("unknown subject code " + code + " (add it in your subjects file first)");
+        }
+        return code;
+    }
+
+    private static LocalDate notFuture(LocalDate d, LocalDate today) {
+        if (d.isAfter(today)) {
+            throw new IllegalArgumentException(d + " is in the future");
+        }
+        return d;
+    }
+
+    private static Kind kind(String v) {
+        if (v == null || v.isBlank()) {
+            return Kind.LECTURE;
+        }
+        String s = v.trim().toUpperCase(Locale.ROOT);
+        for (Kind k : Kind.values()) {
+            if (k.name().equals(s) || k.name().startsWith(s)) {
+                return k;
+            }
+        }
+        if (s.equals("PRACTICAL")) {
+            return Kind.LAB;
+        }
+        throw new IllegalArgumentException("kind must be LECTURE, LAB or TUTORIAL");
+    }
+
+    private static RecordStatus status(String v) {
+        String s = Cells.required(v, "status").toUpperCase(Locale.ROOT);
+        return switch (s) {
+            case "P", "PRESENT", "1", "Y", "YES" -> RecordStatus.PRESENT;
+            case "A", "ABSENT", "0", "N", "NO" -> RecordStatus.ABSENT;
+            case "L", "LEAVE", "OD", "ML" -> RecordStatus.LEAVE;
+            default -> throw new IllegalArgumentException("status must be P, A or L");
+        };
+    }
+
+    private static String grade(String v) {
+        String g = Cells.required(v, "grade").toUpperCase(Locale.ROOT);
+        if (!GradeScale.TEN_POINT.isKnown(g)) {
+            throw new IllegalArgumentException("grade '" + v + "' is not one of O, A+, A, B+, B, C, P, F");
+        }
+        return g;
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
+    }
+
+    private Set<String> knownCodes(long userId) {
+        Set<String> codes = new HashSet<>();
+        subjects.findByUserIdOrderByCode(userId).forEach(s -> codes.add(s.getCode()));
+        baselines.findByUserId(userId).forEach(b -> codes.add(b.getSubjectCode()));
+        return codes;
+    }
+
+    private String existingOrNewCode(long userId, String name, Set<String> used) {
+        for (Subject s : subjects.findByUserIdOrderByCode(userId)) {
+            if (s.getName().equalsIgnoreCase(name.trim())) {
+                return s.getCode();
+            }
+        }
+        String base = initials(name);
+        String code = base;
+        for (int i = 2; used.contains(code); i++) {
+            code = base + i;
+        }
+        return code;
+    }
+
+    /** "Operating Systems" -> "OS", "DBMS" -> "DBMS", "Java Programming Lab" -> "JPL". */
+    static String initials(String name) {
+        String[] words = name.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9 ]", " ").trim().split("\\s+");
+        String code;
+        if (words.length == 1) {
+            code = words[0];
+        } else {
+            StringBuilder b = new StringBuilder();
+            for (String w : words) {
+                if (!w.isEmpty() && !Set.of("AND", "OF", "THE", "FOR", "IN", "TO").contains(w)) {
+                    b.append(w.charAt(0));
+                }
+            }
+            code = b.toString();
+        }
+        code = code.isEmpty() ? "SUB" : code;
+        return code.length() > 12 ? code.substring(0, 12) : code;
+    }
+
+    // ---------------------------------------------------------------- saving
+
+    private int save(long userId, Parsed p, boolean replace) {
+        List<Object> items = p.items();
+        switch (p.source().type()) {
+            case SUBJECTS -> {
+                if (replace) {
+                    subjects.deleteByUserId(userId);
+                    subjects.flush();
+                }
+                for (Object o : items) {
+                    SubjectRow s = (SubjectRow) o;
+                    subjects.findByUserIdAndCode(userId, s.code()).ifPresentOrElse(
+                            x -> x.update(s.name(), s.credits(), s.faculty()),
+                            () -> subjects.save(new Subject(userId, s.code(), s.name(), s.credits(), s.faculty())));
+                }
+            }
+            case TIMETABLE -> {
+                if (replace) {
+                    slots.deleteByUserId(userId);
+                    slots.flush();
+                }
+                items.forEach(o -> {
+                    SlotRow s = (SlotRow) o;
+                    slots.save(new TimetableSlot(userId, s.weekday(), s.start(), s.end(), s.code(), s.room(), s.kind()));
+                });
+            }
+            case ATTENDANCE_SUMMARY -> {
+                if (replace) {
+                    baselines.deleteByUserId(userId);
+                    baselines.flush();
+                }
+                items.forEach(o -> {
+                    SummaryRow s = (SummaryRow) o;
+                    baselines.findByUserIdAndSubjectCode(userId, s.code()).ifPresentOrElse(
+                            b -> b.update(s.attended(), s.total(), s.asOf()),
+                            () -> baselines.save(new AttendanceBaseline(userId, s.code(), s.attended(), s.total(), s.asOf())));
+                });
+            }
+            case ATTENDANCE_DAILY -> {
+                if (replace) {
+                    records.deleteByUserIdAndSource(userId, RecordSource.IMPORT);
+                    records.flush();
+                }
+                items.forEach(o -> {
+                    DailyRow d = (DailyRow) o;
+                    records.findSlot(userId, d.date(), d.code(), null).ifPresentOrElse(
+                            r -> r.mark(d.status(), RecordSource.IMPORT),
+                            () -> records.save(new AttendanceRecord(userId, d.date(), d.code(), null, d.status(), RecordSource.IMPORT)));
+                });
+            }
+            case DEADLINES -> {
+                if (replace) {
+                    deadlines.deleteByUserId(userId);
+                    deadlines.flush();
+                }
+                items.forEach(o -> {
+                    DeadlineRow d = (DeadlineRow) o;
+                    deadlines.save(new Deadline(userId, d.title(), d.code(), d.due()));
+                });
+            }
+            case EXAMS -> {
+                if (replace) {
+                    exams.deleteByUserId(userId);
+                    exams.flush();
+                }
+                items.forEach(o -> {
+                    ExamRow e = (ExamRow) o;
+                    exams.save(new Exam(userId, e.code(), e.name(), e.date(), e.start(), e.room()));
+                });
+            }
+            case GRADES -> {
+                if (replace) {
+                    grades.deleteByUserId(userId);
+                    grades.flush();
+                }
+                items.forEach(o -> {
+                    GradeRow g = (GradeRow) o;
+                    grades.findByUserIdAndSemesterAndSubjectCode(userId, g.semester(), g.code()).ifPresentOrElse(
+                            x -> x.update(g.credits(), g.grade()),
+                            () -> grades.save(new Grade(userId, g.semester(), g.code(), g.credits(), g.grade())));
+                });
+            }
+            case HOLIDAYS -> {
+                if (replace) {
+                    holidays.deleteByUserId(userId);
+                    holidays.flush();
+                }
+                items.forEach(o -> {
+                    HolidayRow h = (HolidayRow) o;
+                    if (!holidays.existsByUserIdAndDay(userId, h.date())) {
+                        holidays.save(new Holiday(userId, h.date(), h.name()));
+                    }
+                });
+            }
+        }
+        return items.size();
+    }
+}
