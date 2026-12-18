@@ -36,7 +36,12 @@ Order: database → backend → frontend → connect the two → smoke test. Abo
 Open the Vercel URL → scroll to the end → **Try with sample data** → Today shows a check-in card → tap Bunked →
 Attendance shows DBMS 31/41 → Ask Mate "can I bunk dbms?" → Planner "Next 2 weeks" → GPA target.
 
-## 6. Before the demo
+## 6. Later, for real users
+- Render **Starter** plan (paid) for the backend: no sleeping, faster start. Same Dockerfile, no code change.
+- Own domain: add it in Vercel (frontend, e.g. `campusmate.in`) and optionally `api.` on Render; then update
+  `FRONTEND_ORIGIN` on Render and `VITE_API_URL` on Vercel, and the CSP `connect-src` in `frontend/vercel.json`.
+
+## 7. Before the demo
 - Render free sleeps after 15 minutes idle and takes about a minute to wake: open `/api/health` 5 minutes before.
 - Backup: run locally (`cd backend && ./mvnw spring-boot:run`, `cd frontend && npm run dev`) against the same Neon DB.
 
