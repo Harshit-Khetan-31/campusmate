@@ -1,0 +1,11 @@
+{
+  "success": true,
+  "data": {
+    "from": "2026-12-21", "to": "2026-12-26",
+    "fullDaysOff": ["2026-12-26"],
+    "perSubject": [ { "subjectCode": "CS301", "upcoming": 4, "skipBudget": 2, "remainingBudget": 1 } ],
+    "days": [ { "date": "2026-12-26", "classes": [ { "start": "10:00", "subjectCode": "CS301", "decision": "SKIP_OK", "reason": "CS301 stays at 75.0% or above even if skipped" } ] } ],
+    "note": "Plan based on your imported data, assuming you attend every other class in this range. Confirm on the official portal."
+  },
+  "error": null
+}

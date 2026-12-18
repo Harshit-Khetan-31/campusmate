@@ -1,0 +1,10 @@
+{
+  "success": true,
+  "data": {
+    "reply": "Your DBMS attendance is 31 of 40 (77.5%). You can skip 1 more class and stay at 75%.",
+    "mode": "rules",
+    "toolsUsed": ["safe_to_skip"],
+    "data": { "subjectCode": "CS301", "canSkip": 1 }
+  },
+  "error": null
+}

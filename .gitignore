@@ -1,0 +1,28 @@
+# secrets
+secrets/*
+!secrets/.env.example
+!secrets/README.md
+.env
+.env.*
+# personal / real data
+data/
+*.db
+*.sqlite
+*.xlsx
+!sample-data/*.xlsx
+# java
+backend/target/
+*.class
+*.log
+# node
+node_modules/
+frontend/dist/
+.vite/
+# editors / os
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+# claude personal
+.claude/settings.local.json
