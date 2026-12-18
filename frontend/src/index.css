@@ -4,12 +4,37 @@
 html, body, #root { min-height: 100%; }
 body {
   margin: 0;
-  background: var(--color-board);
   color: var(--color-chalk);
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(ellipse 90% 50% at 50% -10%, rgba(255, 240, 205, 0.08), transparent 60%),
+    radial-gradient(ellipse at 50% 50%, #24443a 0%, #1f3a2e 55%, #172c22 100%) fixed;
 }
+/* Fine chalk-dust grain over the whole board. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.18;
+  mix-blend-mode: screen;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .93 0 0 0 0 .9 0 0 0 0 .83 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  z-index: 0;
+}
+#root { position: relative; z-index: 1; }
+
+.chalk-panel {
+  background: rgba(237, 230, 211, 0.035);
+  border: 1.5px solid rgba(237, 230, 211, 0.22);
+  border-radius: 4px;
+}
+.chalk-rough { filter: url(#rough); }
+.chalk-line { border-color: rgba(237, 230, 211, 0.22); }
+
 :focus-visible { outline: 3px solid var(--color-chalk-yellow); outline-offset: 2px; }
+::selection { background: rgba(241, 200, 75, 0.35); }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

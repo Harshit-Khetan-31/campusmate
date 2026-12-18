@@ -1,0 +1,73 @@
+/* Chalkboard homepage (ported from docs/prototypes/chalkboard-homepage.html). Everything is scoped under .landing. */
+.landing { --ca: 0px; color: #EDE6D3; }
+.landing .track { height: 1000vh; }
+.landing .stage { position: sticky; top: 0; height: 100vh; overflow: hidden; background: #E6DAC1; }
+.landing .room { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 40%; }
+.landing .board { position: absolute; inset: 0; transform-origin: 50% 38%; border: clamp(12px, 1.8vw, 22px) solid #6E4A2D;
+  border-image: repeating-linear-gradient(90deg, #7A5233 0 6px, #6B4529 6px 8px, #86603D 8px 15px, #714C2F 15px 19px) 22;
+  box-shadow: 0 30px 60px rgba(40, 25, 10, .35); }
+.landing .surface { position: absolute; inset: 0; overflow: hidden;
+  background: radial-gradient(ellipse 90% 60% at 50% -10%, rgba(255,240,205,.10), transparent 60%), radial-gradient(ellipse at 50% 50%, #24443A 0%, #1F3A2E 55%, #172C22 100%);
+  box-shadow: inset 0 0 140px rgba(0,0,0,.55), inset 0 2px 0 rgba(0,0,0,.6); }
+.landing .surface canvas, .landing .surface .full { position: absolute; inset: 0; width: 100%; height: 100%; }
+.landing .grain { opacity: .26; mix-blend-mode: screen; pointer-events: none; }
+.landing .draw { cursor: crosshair; touch-action: pan-y; }
+.landing .chalk { font-family: 'Cabin Sketch', cursive; color: #EDE6D3; filter: url(#rough);
+  text-shadow: var(--ca) 0 0 rgba(232,135,122,.55), calc(var(--ca) * -1) 0 0 rgba(168,208,141,.55); }
+.landing .hand { font-family: 'Kalam', cursive; }
+.landing .fly { position: absolute; inset: 0; perspective: 700px; perspective-origin: 50% 45%; pointer-events: none; filter: url(#rough); }
+.landing .fly span { position: absolute; left: 0; top: 0; font-family: 'Cabin Sketch', cursive; color: #EDE6D3; will-change: transform, opacity; }
+.landing .layer { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; pointer-events: none; }
+.landing .hero h1 { font-size: clamp(44px, 7.4vw, 104px); line-height: 1.02; margin: 0; font-weight: 700; }
+.landing .hero p { font-size: clamp(17px, 2vw, 22px); margin: 18px 0 0; opacity: .9; }
+.landing .big { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(900px, 92%); height: clamp(180px, 34vh, 320px); perspective: 700px; pointer-events: none; }
+.landing .g { position: absolute; top: 0; left: 0; font-weight: 700; font-size: clamp(120px, 24vh, 250px); line-height: 1; }
+.landing .word { position: absolute; left: 50%; top: calc(40% + clamp(100px, 16vh, 170px)); transform: translateX(-50%); font-size: clamp(44px, 8vh, 80px); white-space: nowrap; pointer-events: none; }
+.landing .ring { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(720px, 80%); height: clamp(260px, 46vh, 440px); overflow: visible; pointer-events: none; filter: url(#rough); }
+.landing .work { position: absolute; inset: 0; display: grid; place-content: center; gap: clamp(12px, 3vh, 28px); text-align: left; padding: 24px; pointer-events: none; }
+.landing .work .l { font-size: clamp(34px, 7.5vh, 78px); white-space: nowrap; clip-path: inset(0 100% 0 0); }
+.landing .work .l b { color: #F1C84B; font-weight: 700; }
+.landing .work .s { font-family: 'Kalam', cursive; font-size: clamp(15px, 2.4vh, 22px); opacity: 0; }
+.landing .uline { position: absolute; overflow: visible; pointer-events: none; filter: url(#rough); }
+.landing .duster { position: absolute; top: 30%; width: clamp(130px, 16vw, 210px); height: clamp(58px, 8.4vh, 78px); pointer-events: none; display: none; }
+.landing .duster .top { position: absolute; inset: 0 0 38% 0; background: linear-gradient(#9A6C44, #6E4A2D); border: 2px solid #3B2716; border-radius: 6px 6px 2px 2px; }
+.landing .duster .felt { position: absolute; inset: 62% 0 0 0; background: repeating-linear-gradient(90deg, #DCD3BE 0 3px, #CFC5AE 3px 5px); border: 2px solid #3B2716; border-top: 0; }
+.landing .feat { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; padding: 24px; pointer-events: none; }
+.landing .feat .row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(12px, 3vw, 40px); width: min(1100px, 96%); }
+.landing .feat figure { margin: 0; text-align: center; opacity: 0; }
+.landing .feat svg { width: 100%; max-width: 150px; height: auto; overflow: visible; filter: url(#rough); }
+.landing .feat svg * { fill: none; stroke: #EDE6D3; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.landing .feat figcaption { font-size: clamp(16px, 2vw, 26px); margin-top: 6px; }
+.landing .feat figcaption small { display: block; font-family: 'Kalam', cursive; font-size: clamp(12px, 1.3vw, 16px); opacity: .85; }
+.landing .cap { position: absolute; left: 50%; bottom: clamp(34px, 6vh, 56px); transform: translateX(-50%); font-family: 'Kalam', cursive; font-size: clamp(16px, 2.2vw, 24px); width: min(820px, 92%); text-align: center; pointer-events: none; }
+.landing .cap b { color: #F1C84B; font-weight: 700; }
+.landing .chat { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; opacity: 0; pointer-events: none; }
+.landing .chat.on { pointer-events: auto; }
+.landing .panel { width: min(880px, 100%); text-align: left; }
+.landing .panel .who { font-size: clamp(44px, 6vw, 84px); line-height: 1; }
+.landing .panel .msg { font-family: 'Kalam', cursive; font-size: clamp(17px, 2.4vw, 30px); margin-top: 12px; border: 2px dashed rgba(237,230,211,.55); padding: 14px 18px; }
+.landing .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.landing .chips button { font: clamp(15px, 1.7vw, 22px) 'Kalam', cursive; color: #EDE6D3; background: transparent; border: 2px solid rgba(237,230,211,.7); padding: 6px 12px; cursor: pointer; min-height: 44px; }
+.landing .chips button:hover, .landing .chips button:focus-visible { border-color: #F1C84B; color: #F1C84B; outline: none; }
+.landing .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.landing .cta button { font: 600 clamp(15px, 1.5vw, 19px) 'Inter Tight', sans-serif; color: #EDE6D3; background: transparent; border: 2px solid #EDE6D3; padding: 11px 18px; min-height: 44px; cursor: pointer; }
+.landing .cta button.main { background: #F1C84B; border-color: #F1C84B; color: #1F2A1F; }
+.landing .cta button:hover, .landing .cta button:focus-visible { outline: 3px solid #F1C84B; outline-offset: 2px; }
+.landing .fine { font-size: clamp(12px, 1.2vw, 16px); opacity: .8; margin: 12px 0 0; }
+.landing .tray { position: absolute; left: -1px; right: -1px; bottom: 0; height: clamp(14px, 2vh, 20px); background: linear-gradient(#8C6440, #5E3D24); border-top: 2px solid #A47A52; box-shadow: 0 -6px 14px rgba(0,0,0,.35); pointer-events: none; }
+.landing .tray i { position: absolute; bottom: 55%; height: 7px; border-radius: 3px; }
+.landing .tray .d { position: absolute; bottom: 50%; width: 70px; height: 20px; left: 62%; background: linear-gradient(#9A6C44 0 60%, #DCD3BE 60%); border: 2px solid #3B2716; border-radius: 4px 4px 1px 1px; }
+.landing .stick { position: absolute; width: 44px; height: 9px; border-radius: 2px 4px 4px 2px; background: linear-gradient(90deg, #F4EFE2, #DDD5C2); box-shadow: 0 2px 4px rgba(0,0,0,.4); transform-origin: 0 50%; display: none; pointer-events: none; }
+.landing .hint { position: absolute; right: 28px; bottom: clamp(28px, 4vh, 40px); font-family: 'Kalam', cursive; font-size: 18px; opacity: .85; pointer-events: none; }
+.landing .topnav { position: absolute; top: clamp(18px, 3vh, 30px); left: clamp(18px, 3vw, 36px); right: clamp(18px, 3vw, 36px); display: flex; justify-content: space-between; align-items: center; z-index: 2; }
+.landing .topnav a, .landing .topnav button { font-family: 'Kalam', cursive; font-size: 18px; color: #EDE6D3; background: none; border: 0; cursor: pointer; min-height: 44px; padding: 0 6px; text-decoration: none; }
+.landing .topnav .logo { font-family: 'Cabin Sketch', cursive; font-weight: 700; font-size: 26px; }
+.landing .pre { position: fixed; inset: 0; background: #1F3A2E; display: grid; place-items: center; z-index: 50; transition: opacity .7s, visibility .7s; }
+.landing .pre.gone { opacity: 0; visibility: hidden; }
+.landing .pre .box { display: grid; gap: 14px; justify-items: center; text-align: center; padding: 24px; }
+.landing .pre svg { width: min(520px, 86vw); height: auto; overflow: visible; filter: url(#rough); }
+.landing .pre text { font-family: 'Cabin Sketch', cursive; font-weight: 700; font-size: 92px; fill: transparent; stroke: #EDE6D3; stroke-width: 2.2; }
+.landing .pre .count { font-family: 'Kalam', cursive; font-size: 22px; }
+.landing .pre button { font: 600 17px 'Inter Tight', sans-serif; background: #F1C84B; color: #1F2A1F; border: 0; padding: 14px 26px; cursor: pointer; visibility: hidden; min-height: 48px; }
+.landing .pre button.show { visibility: visible; }
+@media (max-width: 700px) { .landing .feat .row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

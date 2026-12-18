@@ -24,6 +24,12 @@ export function setToken(next: string | null) {
   else sessionStorage.removeItem('cm.token')
 }
 
+export function authHeader(): Record<string, string> {
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+export const hasToken = () => token !== null
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)

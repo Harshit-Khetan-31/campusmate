@@ -1,12 +1,43 @@
-# Deploy (free tiers)
-1. **Neon:** create project `campusmate` → copy host, database, user, password. Run the app once locally against it (Flyway creates tables).
-2. **GitHub:** push the repo (secrets/.env is git-ignored; check `git status` first).
-3. **Render backend:** New → Web Service → repo → Root `backend` → Runtime Docker → Instance type Free.
-   Env vars: DATABASE_URL, DB_USER, DB_PASSWORD, JWT_SECRET, GROQ_API_KEY (optional), GROQ_MODEL, GROQ_BASE_URL,
-   FRONTEND_ORIGIN (= static site URL). Health check path `/api/health`.
-4. **Render frontend:** New → Static Site → Root `frontend` → Build `npm ci && npm run build` → Publish `dist` →
-   env `VITE_API_URL=https://<backend>.onrender.com/api` → Redirect/Rewrite `/*` → `/index.html` (Rewrite).
-5. **Smoke test:** open `/api/health` (wait ~1 min if asleep) → register → import sample-data → dashboard numbers match
-   `contracts/examples` style → planner → chat "can I skip DBMS?".
-6. **Before the demo:** open both URLs 2–3 minutes early (free backend sleeps after 15 min idle and takes about a minute to wake).
-Free-tier facts were checked in Dec 2026; recheck the Render/Neon pages if something differs.
+# Deploy (free tiers): Vercel (frontend) + Render (Java backend) + Neon (database)
+
+Order: database → backend → frontend → connect the two → smoke test. About 30-45 minutes the first time.
+
+## 1. Neon (database)
+1. neon.com → sign up → **Create project** `campusmate`, region **AWS Asia Pacific (Singapore)**.
+2. **Connect** → branch `main`, database `neondb`, role `neondb_owner` → **turn off "Connection pooling"** → copy the string
+   `postgresql://neondb_owner:PASSWORD@HOST/neondb?sslmode=require&channel_binding=require`.
+3. Split it for the backend (no quotes anywhere):
+   - `DATABASE_URL=jdbc:postgresql://HOST/neondb?sslmode=require`
+   - `DB_USER=neondb_owner`
+   - `DB_PASSWORD=PASSWORD`
+4. Local dev: put those three lines plus `JWT_SECRET=` (run `openssl rand -base64 48` in Git Bash) and
+   `FRONTEND_ORIGIN=http://localhost:5173` in `secrets/.env`. Run the backend once: Flyway creates all tables.
+
+## 2. Push to GitHub
+`git status` first: `secrets/.env` must NOT be listed (it is git-ignored). Push the branch you deploy (e.g. `feature/demo-build`).
+
+## 3. Render (backend, Docker)
+1. render.com → **New → Web Service** → connect the GitHub repo and pick the branch.
+2. Settings: Language **Docker** · Region **Singapore** · Instance **Free** · Root Directory **(blank)** ·
+   Dockerfile Path **`backend/Dockerfile`** · Docker Build Context Directory **`.`** · Health Check Path **`/api/health`**.
+3. Environment variables:
+   `DATABASE_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (same as local is fine), `FRONTEND_ORIGIN` (fill after step 4),
+   optional `GROQ_API_KEY` (and `GROQ_MODEL` if you want a different model than `llama-3.3-70b-versatile`).
+4. Deploy. The first build takes ~5-8 minutes. Open `https://<service>.onrender.com/api/health` → `{"success":true,"data":{"status":"UP"}...}`.
+
+## 4. Vercel (frontend)
+1. vercel.com → **Add New → Project** → import the repo → **Root Directory `frontend`** (framework preset: Vite).
+2. Environment variable: `VITE_API_URL=https://<service>.onrender.com/api` (public, no secrets).
+3. Deploy. `frontend/vercel.json` rewrites every path to `index.html` so `/app/...` links work on refresh.
+4. Copy the production URL (e.g. `https://campusmate.vercel.app`) into Render's `FRONTEND_ORIGIN`
+   (exact, no trailing slash) and let Render redeploy. Preview URLs are not allowed by CORS (only production).
+
+## 5. Smoke test
+Open the Vercel URL → scroll to the end → **Try with sample data** → Today shows a check-in card → tap Bunked →
+Attendance shows DBMS 31/41 → Ask Mate "can I bunk dbms?" → Planner "Next 2 weeks" → GPA target.
+
+## 6. Before the demo
+- Render free sleeps after 15 minutes idle and takes about a minute to wake: open `/api/health` 5 minutes before.
+- Backup: run locally (`cd backend && ./mvnw spring-boot:run`, `cd frontend && npm run dev`) against the same Neon DB.
+
+Free-tier facts checked Dec 2026; recheck the Render/Neon/Vercel pages if something differs.

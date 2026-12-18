@@ -1,19 +1,16 @@
 # Progress
-## Now
-- Look finalized: chalkboard (docs/prototypes/chalkboard-homepage.html, docs/REFERENCES.md). No emojis, no blue/purple.
-- T0 in progress:
-  - backend/: Spring Boot 3.5.16 (hand-written pom, Java 21 target), Maven wrapper, `/api/health`, ApiResponse envelope +
-    ErrorCode + GlobalExceptionHandler, stateless SecurityConfig with CORS from FRONTEND_ORIGIN, Clock (Asia/Kolkata),
-    Flyway `V1__init.sql` (all tables, user_id everywhere, check-in ledger columns), HealthControllerTest (3 tests pass).
-  - frontend/: Vite 8 + React 19 + TS, Tailwind 4 with chalkboard tokens, R3F/drei/GSAP/Lenis/Router/Query/Recharts
-    installed, `src/api/client.ts`, placeholder page that pings the backend. `npm run build` passes.
-  - scripts/check.sh passes (with JAVA_HOME pointing at a real JDK, see problems).
+## Now (night of 2026-12-18 to 19)
+- Look: chalkboard (docs/prototypes/chalkboard-homepage.html, docs/REFERENCES.md). No emojis, no blue/purple. Backend Java + Neon; Supabase not used. Hosting: Vercel (frontend) + Render (Docker backend) + Neon. Later ideas: docs/ROADMAP.md.
+- **Verified against the real Neon database:** Flyway V1 migration, all 7 ApiFlowIT tests (user isolation, sample data numbers, drop-all-files import, bad rows saved nothing, check-in bunk + undo, Mate asks about unmarked classes first, one-click demo account), full `scripts/check.sh` passes (backend tests, frontend build, secret scan).
+- **Seen running in a browser (headless Chrome):** homepage story (preloader, 80% board, classroom ending), Try with sample data, Today with check-in card, bunk updates numbers live (OS 27/40 -> 27/41), Attendance, Planner, Work, GPA, Chat load without console errors.
+- Fixed tonight: RuleBasedChatEngine needed @Autowired on its public constructor; ChatPanel effect returned a value (React warning).
 ## Next
-- Student creates Neon project and fills secrets/.env → run `./mvnw spring-boot:run` → Flyway creates tables →
-  `/api/health` UP → frontend shows "Backend: up and running" → tick T0 → /checkpoint → T1 domain maths.
+1. Commit; /review + security-reviewer pass (auth, import, chat, CORS).
+2. T6 deploy: Render (Docker, backend/Dockerfile) + Vercel (root frontend) + CORS; Dockerfile still untested (Docker not running here).
+3. Click through 375 px mobile + reduced motion; Groq key test (T7b) if a key is provided; docs/DEMO.md script.
 ## Open problems
-- JAVA_HOME is `D:\` (a JDK unpacked at the drive root); javac there rejects `--release 21`. Set JAVA_HOME to
-  `C:\Program Files\Java\latest\jdk-27` (or install Temurin 21).
-- Stray file `D:\frontend_CLAUDE.md.bak` (an accidental copy of frontend/CLAUDE.md) needs deleting by hand.
-- College rules to confirm: 75% per subject? Medical/duty leave counted as present? (defaults: 75%, per subject, L = absent)
-- sample-data: MA301 is in timetable/attendance but missing from subjects.csv.
+- Rotate the Neon password (it appeared once in a test log shown in the chat) and update secrets/.env.
+- JAVA_HOME is `D:\` so javac rejects `--release 21`; use `C:\Program Files\Java\latest\jdk-27`.
+- Stray file `D:\frontend_CLAUDE.md.bak` needs deleting by the student.
+- College rules to confirm: 75% per subject? medical/duty leave counted as present? (defaults: 75%, per subject, leave = absent).
+- Deferred on purpose: R3F 3D homepage, Excel workbook template, college data link, reminders (docs/ROADMAP.md).

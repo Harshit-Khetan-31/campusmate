@@ -46,6 +46,7 @@ public class RuleBasedChatEngine implements ChatEngine {
     private final StudentTools tools;
     private final Random random;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public RuleBasedChatEngine(StudentTools tools) {
         this(tools, new Random());
     }

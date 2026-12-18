@@ -1,0 +1,4 @@
+# Shell scripts must keep LF line endings so they run on Linux (Render, Docker).
+*.sh text eol=lf
+mvnw text eol=lf
+*.cmd text eol=crlf

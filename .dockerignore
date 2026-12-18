@@ -1,0 +1,10 @@
+# Keep secrets, real data and build output out of the Docker build context.
+secrets/
+data/
+**/.env
+**/.env.*
+frontend/
+backend/target/
+.git/
+.claude/
+*.xlsx
