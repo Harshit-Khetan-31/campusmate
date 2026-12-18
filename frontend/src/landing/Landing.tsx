@@ -85,7 +85,7 @@ export default function Landing() {
               <div className="big" data-k="big" aria-hidden="true">
                 <span className="g chalk" data-k="g8">8</span><span className="g chalk" data-k="g0">0</span><span className="g chalk" data-k="gp">%</span>
               </div>
-              <svg className="ring" viewBox="0 0 720 440" preserveAspectRatio="none" data-k="ring" aria-hidden="true">
+              <svg className="hring" viewBox="0 0 720 440" preserveAspectRatio="none" data-k="ring" aria-hidden="true">
                 <path data-k="ringp" d="M360 30 C600 24 700 130 690 230 C680 360 520 420 340 414 C150 408 24 330 30 210 C36 100 170 34 380 40" fill="none" stroke="#F1C84B" strokeWidth="6" strokeLinecap="round" pathLength={1} strokeDasharray="1" strokeDashoffset="1" />
               </svg>
               <div className="word chalk" data-k="word">attendance</div>
