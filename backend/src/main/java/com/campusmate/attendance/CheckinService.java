@@ -71,7 +71,7 @@ public class CheckinService {
         LocalDate today = LocalDate.now(clock);
         int saved = 0;
         for (CheckinEntry e : entries) {
-            String code = e.subjectCode().trim().toUpperCase();
+            String code = e.subjectCode().trim().toUpperCase(java.util.Locale.ROOT);
             if (!known.contains(code)) {
                 throw new CampusMateException(ErrorCode.VALIDATION_FAILED, "You don't have a subject with code " + code + ".");
             }

@@ -10,7 +10,7 @@ Time boxes assume starting ~19:30. Tick `[x]` when `scripts/check.sh` passes for
 - [x] **T5 3D homepage (120 min)** scroll story per scroll-3d skill, using references in docs/REFERENCES.md; reduced-motion + mobile fallback. *Verified on Neon and in the browser, 2026-12-18.*
 - [ ] **T6 Deploy (45 min)** Dockerfile, Render web service + static site, Neon prod DB, env vars, CORS, smoke test.
 ## Should have
-- [ ] **T7 Chat (60 min)** rule-based chat first (works offline), then Groq tool-calling with fallback. *Rules engine + Groq engine written; 11 chat tests pass with fake tools; Groq never called for real (no key yet).*
+- [ ] **T7 Chat (60 min)** rule-based chat first (works offline), then Groq tool-calling with fallback. *Rules engine + Groq engine written; review hardening done 2026-12-19 (number guard, arg clamps); chat tests pass with fake tools; Groq never called for real (no key yet).*
 - [ ] **T8 Polish + demo prep (45 min)** empty/error states, red-teamer pass, docs/DEMO.md script, wake the Render service before demo.
 
 ## ✂ Cut line (if it's past 04:30 and T4 isn't done)

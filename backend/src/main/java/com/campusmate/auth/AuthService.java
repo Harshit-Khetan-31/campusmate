@@ -27,6 +27,8 @@ public class AuthService {
     private final PasswordEncoder encoder;
     private final JwtService jwt;
     private final SampleDataService sample;
+    /** A real BCrypt hash of a throwaway string, used only to keep login timing equal for unknown emails. */
+    private final String dummyHash;
 
     public AuthService(UserRepository users, UserService userService, PasswordEncoder encoder, JwtService jwt,
                        SampleDataService sample) {
@@ -35,6 +37,7 @@ public class AuthService {
         this.encoder = encoder;
         this.jwt = jwt;
         this.sample = sample;
+        this.dummyHash = encoder.encode("not-a-real-password");
     }
 
     @Transactional
@@ -52,9 +55,13 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public AuthResult login(String email, String password) {
-        User u = users.findByEmailIgnoreCase(email.trim())
-                .filter(x -> encoder.matches(password, x.getPasswordHash()))
-                .orElseThrow(() -> new CampusMateException(ErrorCode.UNAUTHENTICATED, "Email or password is wrong."));
+        User found = users.findByEmailIgnoreCase(email.trim()).orElse(null);
+        // Always run one BCrypt check so unknown emails take as long as wrong passwords.
+        boolean ok = encoder.matches(password, found == null ? dummyHash : found.getPasswordHash());
+        if (found == null || !ok || found.isDemo()) {
+            throw new CampusMateException(ErrorCode.UNAUTHENTICATED, "Email or password is wrong.");
+        }
+        User u = found;
         return new AuthResult(jwt.issue(u.getId()), userService.toDto(u));
     }
 
@@ -64,7 +71,11 @@ public class AuthService {
         byte[] bytes = new byte[12];
         RANDOM.nextBytes(bytes);
         String suffix = HexFormat.of().formatHex(bytes);
-        User u = users.save(new User("Guest", "guest-" + suffix.substring(0, 10) + "@demo.campusmate.local", encoder.encode(suffix)));
+        // The password is random and never shown to anyone: guests only ever get in through this one-click route.
+        byte[] pw = new byte[24];
+        RANDOM.nextBytes(pw);
+        User u = users.save(new User("Guest", "guest-" + suffix + "@demo.campusmate.local",
+                encoder.encode(HexFormat.of().formatHex(pw))));
         sample.loadInto(u.getId());
         return new AuthResult(jwt.issue(u.getId()), userService.toDto(u));
     }

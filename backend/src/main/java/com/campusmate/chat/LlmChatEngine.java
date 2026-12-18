@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -37,7 +38,7 @@ public class LlmChatEngine implements ChatEngine {
 
     private static final int MAX_TOOL_ROUNDS = 3;
     private static final Duration TIMEOUT = Duration.ofSeconds(20);
-    private static final Pattern NUMBER = Pattern.compile("\\d+(?:\\.\\d+)?");
+    private static final Pattern NUMBER = Pattern.compile("(?<![\\d.])\\d+(?:\\.\\d+)?");
     private static final Pattern EMOJI = Pattern.compile("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}\\x{200D}]");
 
     private final StudentTools tools;
@@ -83,7 +84,8 @@ public class LlmChatEngine implements ChatEngine {
         messages.add(msg("user", message));
 
         List<String> used = new ArrayList<>();
-        StringBuilder toolOutput = new StringBuilder(message).append(' ');
+        // Evidence = tool results, the tool arguments the model chose, and today's date. Not the student's own message.
+        StringBuilder toolOutput = new StringBuilder(tools.today().toString()).append(' ');
         Mood mood = Mood.NEUTRAL;
         for (int round = 0; round <= MAX_TOOL_ROUNDS; round++) {
             JsonNode answer = call(messages, round < MAX_TOOL_ROUNDS);
@@ -101,7 +103,8 @@ public class LlmChatEngine implements ChatEngine {
             for (JsonNode c : calls) {
                 String name = c.path("function").path("name").asText();
                 JsonNode args = parseArgs(c.path("function").path("arguments").asText("{}"));
-                Object result = runTool(userId, name, args);
+                toolOutput.append(args).append(' ');
+                Object result = runToolSafely(userId, name, args);
                 if (result instanceof com.campusmate.attendance.AttendanceDtos.SubjectAttendance s) {
                     mood = Mood.of(s);
                 }
@@ -118,19 +121,32 @@ public class LlmChatEngine implements ChatEngine {
         throw new IllegalStateException("too many tool rounds");
     }
 
+    /** A bad argument from the model becomes an error message it can recover from, not a fallback for the whole reply. */
+    private Object runToolSafely(long userId, String name, JsonNode args) {
+        try {
+            return runTool(userId, name, args);
+        } catch (java.time.format.DateTimeParseException | NumberFormatException | ArithmeticException e) {
+            return java.util.Map.of("error", "Invalid argument for " + name + ". Use dates like 2026-12-20 and plain numbers.");
+        }
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
     /** The only tools the AI may call, all for the signed-in user. Unknown names are refused. */
     private Object runTool(long userId, String name, JsonNode a) {
         return switch (name) {
             case "attendance_summary" -> tools.attendanceSummary(userId);
             case "safe_to_skip" -> tools.safeToSkip(userId, a.path("subjectCode").asText());
-            case "what_if" -> tools.whatIf(userId, a.path("subjectCode").asText(), a.path("attendNext").asInt(0), a.path("missNext").asInt(0));
+            case "what_if" -> tools.whatIf(userId, a.path("subjectCode").asText(), clamp(a.path("attendNext").asInt(0), 0, 200), clamp(a.path("missNext").asInt(0), 0, 200));
             case "days_off" -> tools.daysOff(userId, LocalDate.parse(a.path("from").asText()), LocalDate.parse(a.path("to").asText()));
             case "today_classes" -> tools.todayClasses(userId);
             case "week_timetable" -> tools.weekTimetable(userId);
-            case "deadlines" -> tools.deadlines(userId, a.path("days").asInt(14));
+            case "deadlines" -> tools.deadlines(userId, clamp(a.path("days").asInt(14), 1, 365));
             case "upcoming_exams" -> tools.upcomingExams(userId);
             case "gpa" -> tools.gpa(userId);
-            case "gpa_target" -> tools.gpaTarget(userId, new BigDecimal(a.path("targetCgpa").asText("0")), a.path("nextSemCredits").asInt(20));
+            case "gpa_target" -> tools.gpaTarget(userId, new BigDecimal(a.path("targetCgpa").asText("0")), clamp(a.path("nextSemCredits").asInt(20), 1, 60));
             case "pending_checkins" -> tools.pendingCheckins(userId);
             default -> throw new IllegalArgumentException("unknown tool " + name);
         };
@@ -226,14 +242,18 @@ public class LlmChatEngine implements ChatEngine {
         return EMOJI.matcher(text).replaceAll("").replaceAll("[ \\t]{2,}", " ").trim();
     }
 
-    /** Every number in the reply must come from the tool results (or the student's own message). */
+    /** Every number in the reply must appear, as a whole number, in the tool results or tool arguments. */
     static void checkNumbers(String reply, String evidence) {
+        Set<String> allowed = new HashSet<>();
+        Matcher e = NUMBER.matcher(evidence);
+        while (e.find()) {
+            allowed.add(e.group());
+        }
         Matcher m = NUMBER.matcher(reply);
         Set<String> missing = new LinkedHashSet<>();
         while (m.find()) {
-            String n = m.group();
-            if (!evidence.contains(n)) {
-                missing.add(n);
+            if (!allowed.contains(m.group())) {
+                missing.add(m.group());
             }
         }
         if (!missing.isEmpty()) {

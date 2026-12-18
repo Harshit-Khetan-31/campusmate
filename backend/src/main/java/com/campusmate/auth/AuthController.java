@@ -20,7 +20,7 @@ public class AuthController {
                                   @NotBlank @Size(min = 8, max = 100, message = "must be at least 8 characters") String password) {
     }
 
-    public record LoginRequest(@NotBlank String email, @NotBlank String password) {
+    public record LoginRequest(@NotBlank @Size(max = 255) String email, @NotBlank @Size(max = 100) String password) {
     }
 
     private final AuthService auth;

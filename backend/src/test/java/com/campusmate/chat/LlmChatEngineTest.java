@@ -19,4 +19,15 @@ class LlmChatEngineTest {
         assertThatThrownBy(() -> LlmChatEngine.checkNumbers("DBMS is at 80% so bunk 3.", tools))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void numbersMustMatchWholeTokens() {
+        String tools = "{\"percent\":77.5,\"attended\":31}";
+        // 7 only appears inside 77.5 and 3 only inside 31: neither counts as evidence.
+        assertThatThrownBy(() -> LlmChatEngine.checkNumbers("You can skip 7 classes.", tools))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> LlmChatEngine.checkNumbers("You attended 3.", tools))
+                .isInstanceOf(IllegalStateException.class);
+        LlmChatEngine.checkNumbers("You attended 31 and sit at 77.5.", tools);
+    }
 }

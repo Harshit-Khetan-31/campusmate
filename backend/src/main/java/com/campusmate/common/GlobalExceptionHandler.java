@@ -9,7 +9,12 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /** Maps every exception to the {@link ApiResponse} envelope. Never returns a stack trace. */
@@ -38,6 +43,18 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ResponseEntity<ApiResponse<Void>> handle(MaxUploadSizeExceededException e) {
         return respond(ErrorCode.FILE_TOO_LARGE, "File is larger than 2 MB.", Map.of());
+    }
+
+    @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class,
+            MissingServletRequestPartException.class, MultipartException.class})
+    ResponseEntity<ApiResponse<Void>> badRequest(Exception e) {
+        return respond(ErrorCode.VALIDATION_FAILED, "The request is missing something or has a wrong value.", Map.of());
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    ResponseEntity<ApiResponse<Void>> wrongMethod(HttpRequestMethodNotSupportedException e) {
+        return ResponseEntity.status(405)
+                .body(ApiResponse.fail(new ApiError("VALIDATION_FAILED", "That method is not allowed here.", Map.of())));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

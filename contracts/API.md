@@ -75,4 +75,4 @@ All run as the signed-in user. No tool takes a user id. No tool writes data.
 ## Error codes
 VALIDATION_FAILED 400 · UNAUTHENTICATED 401 · FORBIDDEN 403 · NOT_FOUND 404 · NO_DATA 409 · FILE_TOO_LARGE 413 ·
 UNSUPPORTED_FILE 415 · IMPORT_INVALID 422 · AI_UNAVAILABLE 503 (chat falls back to rules instead of returning this) ·
-INTERNAL_ERROR 500 · EMAIL_TAKEN 409 (register)
+INTERNAL_ERROR 500 · EMAIL_TAKEN 409 (register) · RATE_LIMITED 429 (auth: too many demo/login/register tries from one IP; wait and retry)

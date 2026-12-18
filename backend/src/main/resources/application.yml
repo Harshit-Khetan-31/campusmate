@@ -28,6 +28,7 @@ spring:
 
 server:
   port: ${PORT:8080}                # Render injects PORT
+  forward-headers-strategy: framework   # behind Render's proxy: real client IP for the rate limiter
   servlet:
     context-path: /api              # every endpoint lives under /api
   error:
@@ -52,4 +53,5 @@ app:
     base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
     model: ${GROQ_MODEL:llama-3.3-70b-versatile}
   frontend-origin: ${FRONTEND_ORIGIN:http://localhost:5173}
+  rate-limit-enabled: true
   zone: Asia/Kolkata

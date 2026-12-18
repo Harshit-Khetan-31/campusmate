@@ -32,6 +32,15 @@ import org.apache.poi.ss.usermodel.WorkbookFactory;
 public final class TableReader {
 
     public static final int MAX_ROWS = 2000;
+    public static final int MAX_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_SHEETS = 8;
+
+    static {
+        // Zip-bomb guards for .xlsx: refuse very compressed entries and very large uncompressed parts.
+        org.apache.poi.openxml4j.util.ZipSecureFile.setMinInflateRatio(0.01);
+        org.apache.poi.openxml4j.util.ZipSecureFile.setMaxEntrySize(30L * 1024 * 1024);
+        org.apache.poi.util.IOUtils.setByteArrayMaxOverride(30 * 1024 * 1024);
+    }
 
     /** One table: a CSV file or one Excel sheet. {@code rows} keep their 1-based line number (header = 1). */
     public record Table(String name, Set<String> headers, List<Table.Row> rows) {
@@ -48,10 +57,22 @@ public final class TableReader {
 
     public static List<Table> read(String fileName, byte[] bytes) {
         String lower = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
-        if (lower.endsWith(".csv") || lower.endsWith(".txt")) {
+        if (bytes.length > MAX_BYTES) {
+            throw new CampusMateException(ErrorCode.FILE_TOO_LARGE, "File is larger than 2 MB.");
+        }
+        if (lower.endsWith(".csv")) {
+            for (byte b : bytes) {
+                if (b == 0) {
+                    throw new CampusMateException(ErrorCode.UNSUPPORTED_FILE, fileName + " is not a text CSV file.");
+                }
+            }
             return List.of(readCsv(fileName, bytes));
         }
         if (lower.endsWith(".xlsx")) {
+            // An .xlsx is a zip file: it must start with "PK\x03\x04".
+            if (bytes.length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4B || bytes[2] != 3 || bytes[3] != 4) {
+                throw new CampusMateException(ErrorCode.UNSUPPORTED_FILE, fileName + " is not a real .xlsx file.");
+            }
             return readXlsx(bytes);
         }
         throw new CampusMateException(ErrorCode.UNSUPPORTED_FILE, "Use a .csv or .xlsx file (" + fileName + ").");
@@ -89,8 +110,14 @@ public final class TableReader {
     static List<Table> readXlsx(byte[] bytes) {
         DataFormatter fmt = new DataFormatter(Locale.ROOT);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(bytes))) {
+            if (wb.getNumberOfSheets() > MAX_SHEETS) {
+                throw new CampusMateException(ErrorCode.IMPORT_INVALID, "A workbook can have at most " + MAX_SHEETS + " sheets.");
+            }
             List<Table> tables = new ArrayList<>();
             for (Sheet sheet : wb) {
+                if (sheet.getLastRowNum() > MAX_ROWS + 50) {
+                    throw new CampusMateException(ErrorCode.IMPORT_INVALID, "A sheet can have at most " + MAX_ROWS + " rows.");
+                }
                 org.apache.poi.ss.usermodel.Row head = sheet.getRow(sheet.getFirstRowNum());
                 if (head == null) {
                     continue;

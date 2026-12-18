@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Whole API against the real database, every test rolled back. Clock fixed at Sat 19 Dec 2026, 11:00 IST
  * (sample baseline = Fri 18 Dec, so Saturday's 09:00 DBMS class is "to mark").
  */
-@SpringBootTest
+@SpringBootTest(properties = "app.rate-limit-enabled=false")
 @AutoConfigureMockMvc
 @Transactional
 @EnabledIf("com.campusmate.api.DbAvailable#yes")

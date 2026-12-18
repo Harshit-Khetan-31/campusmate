@@ -14,6 +14,7 @@ public enum ErrorCode {
     IMPORT_INVALID(HttpStatus.UNPROCESSABLE_ENTITY),
     AI_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
     EMAIL_TAKEN(HttpStatus.CONFLICT),
+    RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final HttpStatus status;

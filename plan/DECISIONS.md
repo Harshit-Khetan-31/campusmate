@@ -5,3 +5,6 @@
 - **Groq free tier** for chat (OpenAI-compatible, tool calling); **rule-based fallback** so the demo never depends on it.
 - **React Three Fiber + GSAP ScrollTrigger + Lenis** for the 3D scroll homepage: most examples, fastest to build.
 - **Integer attendance maths**, BigDecimal for GPA.
+- **Rate limits + guest cleanup (security review, 2026-12-19):** in-memory per-IP limits on /auth/demo (5/h), /auth/register (5/h), /auth/login (10/15 min); guest accounts auto-deleted after 24 h. One backend instance only, so in-memory is enough; move to a shared store if we scale out.
+- **Chat number guard:** every number in an AI reply must appear as a whole number in tool results, tool arguments or today's date; the student's own message no longer counts as evidence.
+- **three.js packages kept installed but unused:** homepage is a CSS/canvas chalkboard scene (lazy-loaded, reduced-motion aware). R3F scene stays deferred in docs/ROADMAP.md.
