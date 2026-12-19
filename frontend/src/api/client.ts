@@ -1,7 +1,10 @@
 // The only place the frontend talks to the backend (frontend-conventions skill).
-// Base URL from VITE_API_URL; local default is the Spring Boot dev server.
-
-export const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api'
+// Production: same-origin "/api", which Vercel forwards to the Render backend (frontend/vercel.json). The browser then only
+// ever talks to the site's own address, so networks that block *.onrender.com (some college/hostel Wi-Fi) still work,
+// and there is no CORS step. Local dev: VITE_API_URL or the Spring Boot dev server.
+export const API_URL: string = import.meta.env.PROD
+  ? (import.meta.env.VITE_API_DIRECT === '1' && import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL : '/api')
+  : import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api'
 
 export type ApiError = { code: string; message: string; fields?: Record<string, string> }
 export type ApiEnvelope<T> = { success: boolean; data: T | null; error: ApiError | null }

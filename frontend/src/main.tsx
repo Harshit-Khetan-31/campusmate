@@ -14,6 +14,16 @@ import WorkPage from './app/pages/WorkPage'
 import DataPage from './app/pages/DataPage'
 import WelcomePage from './app/pages/WelcomePage'
 import ChatPage from './app/pages/ChatPage'
+// Fonts are bundled with the site (no Google Fonts), so they load even on college/hostel networks that block them.
+import '@fontsource/cabin-sketch/latin-400.css'
+import '@fontsource/cabin-sketch/latin-700.css'
+import '@fontsource/kalam/latin-300.css'
+import '@fontsource/kalam/latin-400.css'
+import '@fontsource/kalam/latin-700.css'
+import '@fontsource/inter-tight/latin-400.css'
+import '@fontsource/inter-tight/latin-500.css'
+import '@fontsource/inter-tight/latin-600.css'
+import '@fontsource/inter-tight/latin-700.css'
 import './index.css'
 
 // The animated homepage is lazy-loaded so the app pages stay fast (CLAUDE.md rule 8).
