@@ -15,6 +15,7 @@
 - Cold-start: client retries up to 90 s with a "Waking up the server" banner; homepage and login ping /health early.
 - Mobile homepage: 80% digits no longer overlap, maths lines fit; logo on homepage goes to login (or app if signed in); smoother Lenis.
 - Also: realistic classroom ending, interactive login (Mate covers eyes on password), mobile padding under Ask Mate.
+- Hostel Wi-Fi: site now calls same-origin /api (Vercel rewrite -> Render), fonts bundled, per-IP limits raised (verified: browser only contacts the vercel.app host; login, demo, multipart import work through the proxy).
 - BLOCKER: Render did not auto-deploy commits d59ba5b..850eb24 (/import/photo and DELETE /me/data still 404 live). Student: Render > Manual Deploy > Deploy latest commit; add GROQ_API_KEY for photos.
 - Local secrets/.env still has the OLD Neon password (ApiFlowIT can't connect locally); Render has the new one.
 ## Next
