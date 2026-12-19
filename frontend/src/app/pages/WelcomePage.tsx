@@ -5,6 +5,7 @@ import { loadSample, setThreshold } from '../../api/endpoints'
 import { useAuth } from '../../auth/useAuth'
 import { Btn, MateSays, Panel } from '../../components/ui'
 import { DropImport, QuickAdd, TemplateLinks } from './importParts'
+import { PhotoImport } from './PhotoImport'
 
 /** First visit: one step per screen. Rule -> your data (pick the easiest way) -> done. */
 export default function WelcomePage() {
@@ -13,7 +14,7 @@ export default function WelcomePage() {
   const navigate = useNavigate()
   const [step, setStep] = useState(0)
   const [rule, setRule] = useState(user?.thresholdPercent ?? 75)
-  const [way, setWay] = useState<'quick' | 'files' | null>(null)
+  const [way, setWay] = useState<'quick' | 'files' | 'photo' | null>(null)
 
   const saveRule = useMutation({ mutationFn: () => setThreshold(rule), onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); setStep(1) } })
   const sample = useMutation({ mutationFn: loadSample, onSuccess: () => done() })
@@ -46,10 +47,14 @@ export default function WelcomePage() {
         <div className="grid gap-6">
           <MateSays mood="careful">Let's get your data in. Pick whatever's easiest.</MateSays>
           {way === null && (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-3">
               <button onClick={() => setWay('quick')} className="chalk-panel p-6 text-left hover:border-chalk-yellow">
                 <div className="font-chalk text-2xl font-bold">Quick add</div>
                 <p className="mt-2 font-hand text-lg text-chalk-dim">Type each subject with classes attended and held. About a minute.</p>
+              </button>
+              <button onClick={() => setWay('photo')} className="chalk-panel p-6 text-left hover:border-chalk-yellow">
+                <div className="font-chalk text-2xl font-bold">Snap a photo</div>
+                <p className="mt-2 font-hand text-lg text-chalk-dim">Photo of your timetable or attendance report. You check what I read before saving.</p>
               </button>
               <button onClick={() => setWay('files')} className="chalk-panel p-6 text-left hover:border-chalk-yellow">
                 <div className="font-chalk text-2xl font-bold">Drop your files</div>
@@ -59,11 +64,14 @@ export default function WelcomePage() {
           )}
           {way === 'quick' && <QuickAdd onDone={done} />}
           {way === 'files' && <><DropImport onDone={done} /><TemplateLinks /></>}
+          {way === 'photo' && <PhotoImport onDone={done} />}
           <div className="flex flex-wrap items-center gap-4">
             {way !== null && <Btn variant="quiet" onClick={() => setWay(null)}>Back</Btn>}
-            <Btn variant="quiet" onClick={() => sample.mutate()} disabled={sample.isPending}>
-              {sample.isPending ? 'Loading sample data...' : 'Just exploring? Load sample data'}
-            </Btn>
+            {user?.demo && (
+              <Btn variant="quiet" onClick={() => sample.mutate()} disabled={sample.isPending}>
+                {sample.isPending ? 'Loading sample data...' : 'Just exploring? Load sample data'}
+              </Btn>
+            )}
           </div>
         </div>
       )}

@@ -9,6 +9,12 @@
 - Tests: all backend tests pass incl. 7 ApiFlowIT on Neon; frontend build ok. Committed b88915d.
 - Docker image built locally and run with 512 MB limit against Neon: health UP, demo login works, ~285 MB RAM, 6th demo call in an hour gets 429.
 - Hosting decided: Vercel (frontend) + Render (backend, Docker) + Neon. Free tier for the demo; Render Starter + own domain later for real users.
+## Done 2026-12-19 night (live: Vercel campusmate-app-silk + Render campusmate-01na)
+- Photo import: POST /import/photo (Groq vision, draft rows only) -> editable table -> normal /import/auto validation. Needs GROQ_API_KEY on Render.
+- Real accounts can't load sample data (403); DELETE /me/data with typed confirm; Welcome/Data pages hide sample for real users.
+- Cold-start: client retries up to 90 s with a "Waking up the server" banner; homepage and login ping /health early.
+- Mobile homepage: 80% digits no longer overlap, maths lines fit; logo on homepage goes to login (or app if signed in); smoother Lenis.
+- Local secrets/.env still has the OLD Neon password (ApiFlowIT can't connect locally); Render has the new one.
 ## Next
 1. No git remote yet: create a private GitHub repo and push feature/demo-build.
 2. T6 deploy per docs/DEPLOY.md: Render Docker backend (Dockerfile verified locally), set FRONTEND_ORIGIN (https, no trailing slash), VITE_API_URL, tighten CSP connect-src.

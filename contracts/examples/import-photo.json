@@ -1,0 +1,13 @@
+{
+  "success": true,
+  "data": {
+    "type": "timetable",
+    "columns": ["weekday", "start", "end", "subject_code", "room", "kind"],
+    "rows": [
+      { "weekday": "MONDAY", "start": "09:00", "end": "10:00", "subject_code": "CS301", "room": "R204", "kind": "LECTURE" },
+      { "weekday": "MONDAY", "start": "10:00", "end": "11:00", "subject_code": "CS302", "room": "", "kind": "LECTURE" }
+    ],
+    "notes": "Room for the 10:00 class was not readable."
+  },
+  "error": null
+}

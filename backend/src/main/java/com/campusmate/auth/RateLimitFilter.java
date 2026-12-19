@@ -32,6 +32,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             new Rule("/auth/demo", 5, Duration.ofHours(1)),
             new Rule("/auth/register", 5, Duration.ofHours(1)),
             new Rule("/auth/login", 10, Duration.ofMinutes(15)),
+            new Rule("/import/photo", 20, Duration.ofHours(1)),
     };
     private static final int MAX_KEYS = 10_000;
 

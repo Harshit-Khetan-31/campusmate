@@ -27,9 +27,19 @@ public class ImportController {
 
     private static final int MAX_FILES = 10;
     private final ImportService imports;
+    private final PhotoReader photos;
 
-    public ImportController(ImportService imports) {
+    public ImportController(ImportService imports, PhotoReader photos) {
         this.imports = imports;
+        this.photos = photos;
+    }
+
+    /** Reads a photo into draft rows. Nothing is saved: the student checks the rows, then they go through /import/auto. */
+    @PostMapping("/photo")
+    public ApiResponse<PhotoReader.PhotoRead> photo(@RequestParam("image") MultipartFile image,
+                                                    @RequestParam(value = "type", required = false) String type) {
+        CurrentUser.id();
+        return ApiResponse.ok(photos.read(bytes(image), type));
     }
 
     @GetMapping("/templates/{type}")

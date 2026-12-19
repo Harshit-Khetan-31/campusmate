@@ -5,6 +5,8 @@ export type Mood = 'chill' | 'careful' | 'nudge' | 'motivate' | 'honest' | 'neut
 
 export type User = { id: number; name: string; email: string; thresholdPercent: number; hasData: boolean; demo: boolean }
 export type AuthResult = { token: string; user: User }
+/** What the AI read from a photo: a draft in the CSV template's columns, checked by the student before import. */
+export type PhotoRead = { type: string; columns: string[]; rows: Record<string, string>[]; notes: string }
 
 export type SubjectAttendance = {
   subjectCode: string

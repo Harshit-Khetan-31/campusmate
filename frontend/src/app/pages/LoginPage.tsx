@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiFailure } from '../../api/client'
+import { ApiFailure, wakeServer } from '../../api/client'
 import { demoLogin, login, register } from '../../api/endpoints'
 import { useAuth } from '../../auth/useAuth'
 import { Btn, MateSays } from '../../components/ui'
@@ -12,6 +12,7 @@ export default function LoginPage({ register: isRegister = false }: { register?:
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  useEffect(wakeServer, [])
 
   const submit = useMutation({
     mutationFn: () => (isRegister ? register(name, email, password) : login(email, password)),

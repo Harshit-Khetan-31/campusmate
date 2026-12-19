@@ -1,6 +1,6 @@
 import { API_URL, api, authHeader } from './client'
 import type {
-  AttendanceSummary, AuthResult, Brief, ChatReply, CheckinEntry, Deadline, Exam, Gpa, GpaTarget, ImportResult,
+  AttendanceSummary, AuthResult, Brief, ChatReply, CheckinEntry, Deadline, Exam, Gpa, GpaTarget, ImportResult, PhotoRead,
   PendingCheckin, PlannerResult, RecentCheckin, Today, User, Week, WhatIfResult,
 } from './types'
 
@@ -16,6 +16,13 @@ export const getMe = () => api<User>('/me')
 export const setThreshold = (thresholdPercent: number) =>
   api<User>('/me/settings', { method: 'PATCH', body: json({ thresholdPercent }) })
 export const loadSample = () => api<{ imported: Record<string, number> }>('/demo/sample', { method: 'POST' })
+export const deleteMyData = () => api<{ deleted: boolean }>('/me/data', { method: 'DELETE' })
+export function readPhoto(image: Blob, type: string) {
+  const form = new FormData()
+  form.append('image', image, 'photo.jpg')
+  if (type !== 'auto') form.append('type', type)
+  return api<PhotoRead>('/import/photo', { method: 'POST', body: form })
+}
 
 export const getSummary = () => api<AttendanceSummary>('/attendance/summary')
 export const whatIf = (subjectCode: string, attendNext: number, missNext: number) =>

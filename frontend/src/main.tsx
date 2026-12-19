@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ChalkFilter } from './components/ChalkFilter'
 import { Loading } from './components/ui'
+import { WakeBanner } from './components/WakeBanner'
 import AppShell from './app/AppShell'
 import LoginPage from './app/pages/LoginPage'
 import TodayPage from './app/pages/TodayPage'
@@ -28,6 +29,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <ChalkFilter />
+      <WakeBanner />
       <BrowserRouter>
         <Suspense fallback={<Loading what="the homepage" />}>
           <Routes>

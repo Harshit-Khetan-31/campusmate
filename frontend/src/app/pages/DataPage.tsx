@@ -1,17 +1,24 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { loadSample, setThreshold } from '../../api/endpoints'
+import { deleteMyData, loadSample, setThreshold } from '../../api/endpoints'
 import { useAuth } from '../../auth/useAuth'
 import { Btn, Label, Panel, Title } from '../../components/ui'
 import { DropImport, QuickAdd, TemplateLinks } from './importParts'
+import { PhotoImport } from './PhotoImport'
 
 export default function DataPage() {
   const { user } = useAuth()
   const qc = useQueryClient()
   const [rule, setRule] = useState(user?.thresholdPercent ?? 75)
   const [msg, setMsg] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [asking, setAsking] = useState(false)
   const saveRule = useMutation({ mutationFn: () => setThreshold(rule), onSuccess: () => { qc.invalidateQueries(); setMsg('Rule saved.') } })
-  const sample = useMutation({ mutationFn: loadSample, onSuccess: () => { qc.invalidateQueries(); setMsg('Sample data loaded. Your old data was replaced.') } })
+  const sample = useMutation({ mutationFn: loadSample, onSuccess: () => { qc.invalidateQueries(); setMsg('Sample data loaded.') } })
+  const wipe = useMutation({
+    mutationFn: deleteMyData,
+    onSuccess: () => { qc.invalidateQueries(); setAsking(false); setConfirm(''); setMsg('All your data is deleted. Add it again below whenever you like.') },
+  })
   const refreshed = () => { qc.invalidateQueries(); setMsg('Imported. Your numbers are updated.') }
 
   return (
@@ -21,11 +28,15 @@ export default function DataPage() {
       <Panel>
         <Label>Attendance rule</Label>
         <div className="mt-3 flex flex-wrap items-center gap-4">
-          <input aria-label="Attendance rule percent" type="range" min={50} max={100} value={rule} onChange={(e) => setRule(Number(e.target.value))} className="h-2 w-60 accent-[#F1C84B]" />
+          <input aria-label="Attendance rule percent" type="range" min={50} max={100} value={rule} onChange={(e) => setRule(Number(e.target.value))} className="h-2 w-60 max-w-full accent-[#F1C84B]" />
           <span className="font-chalk text-3xl font-bold">{rule}%</span>
           <Btn onClick={() => saveRule.mutate()} disabled={saveRule.isPending || rule === user?.thresholdPercent}>Save rule</Btn>
         </div>
       </Panel>
+      <div>
+        <h2 className="mb-3 font-chalk text-2xl font-bold">Snap a photo</h2>
+        <PhotoImport onDone={refreshed} />
+      </div>
       <div>
         <h2 className="mb-3 font-chalk text-2xl font-bold">Drop files</h2>
         <DropImport onDone={refreshed} />
@@ -35,10 +46,33 @@ export default function DataPage() {
         <h2 className="mb-3 font-chalk text-2xl font-bold">Quick add or update totals</h2>
         <QuickAdd onDone={refreshed} />
       </div>
-      <Panel>
-        <Label>Sample data</Label>
-        <p className="mt-2 font-hand text-lg">Made-up data for trying things out. It replaces everything in your account.</p>
-        <Btn className="mt-3" onClick={() => sample.mutate()} disabled={sample.isPending}>Load sample data</Btn>
+      {user?.demo && (
+        <Panel>
+          <Label>Sample data</Label>
+          <p className="mt-2 font-hand text-lg">This is a guest account with made-up data. Reload it any time to start over.</p>
+          <Btn className="mt-3" onClick={() => sample.mutate()} disabled={sample.isPending}>Reload sample data</Btn>
+        </Panel>
+      )}
+      <Panel className="border-chalk-red/50">
+        <Label>Delete my data</Label>
+        <p className="mt-2 font-hand text-lg">Removes your subjects, timetable, attendance, check-ins, deadlines, exams, grades and holidays. Your account and rule stay.</p>
+        {!asking ? (
+          <Btn className="mt-3 border-chalk-red text-chalk-red" onClick={() => setAsking(true)}>Delete all my data</Btn>
+        ) : (
+          <div className="mt-3 grid gap-3">
+            <label className="font-hand text-lg">Type DELETE to confirm
+              <input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off"
+                className="mt-1 block min-h-11 w-full max-w-xs rounded-sm border-2 border-chalk-red/60 bg-board-dark/60 px-3 text-chalk focus:outline-none" />
+            </label>
+            <div className="flex flex-wrap gap-3">
+              <Btn className="border-chalk-red text-chalk-red" disabled={confirm !== 'DELETE' || wipe.isPending} onClick={() => wipe.mutate()}>
+                {wipe.isPending ? 'Deleting...' : 'Delete everything'}
+              </Btn>
+              <Btn variant="quiet" onClick={() => { setAsking(false); setConfirm('') }}>Cancel</Btn>
+            </div>
+            {wipe.error && <p className="text-chalk-red" role="alert">{wipe.error.message}</p>}
+          </div>
+        )}
       </Panel>
     </div>
   )

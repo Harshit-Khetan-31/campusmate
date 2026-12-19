@@ -23,6 +23,8 @@ Order: database → backend → frontend → connect the two → smoke test. Abo
 3. Environment variables:
    `DATABASE_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (same as local is fine), `FRONTEND_ORIGIN` (fill after step 4),
    optional `GROQ_API_KEY` (and `GROQ_MODEL` if you want a different model than `llama-3.3-70b-versatile`).
+   The same key reads timetable/attendance photos with `GROQ_VISION_MODEL` (default `qwen/qwen3.8-27b`, a Groq preview
+   model in Dec 2026; if Groq retires it, set this to the current vision model from console.groq.com/docs/vision).
 4. Deploy. The first build takes ~5-8 minutes. Open `https://<service>.onrender.com/api/health` → `{"success":true,"data":{"status":"UP"}...}`.
 
 ## 4. Vercel (frontend)
@@ -41,7 +43,12 @@ Attendance shows DBMS 31/41 → Ask Mate "can I bunk dbms?" → Planner "Next 2 
 - Own domain: add it in Vercel (frontend, e.g. `campusmate.in`) and optionally `api.` on Render; then update
   `FRONTEND_ORIGIN` on Render and `VITE_API_URL` on Vercel, and the CSP `connect-src` in `frontend/vercel.json`.
 
-## 7. Before the demo
+## 7. Keep the free backend awake (optional)
+Render free sleeps after 15 idle minutes; the app retries and shows "Waking up the server" meanwhile. To avoid the wait,
+create a free monitor at uptimerobot.com (HTTP(s), every 5 minutes) on `https://<service>.onrender.com/api/health`.
+One service running all month fits in Render's 750 free hours. Render Starter (paid) removes sleeping altogether.
+
+## 8. Before the demo
 - Render free sleeps after 15 minutes idle and takes about a minute to wake: open `/api/health` 5 minutes before.
 - Backup: run locally (`cd backend && ./mvnw spring-boot:run`, `cd frontend && npm run dev`) against the same Neon DB.
 

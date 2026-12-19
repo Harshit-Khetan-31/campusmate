@@ -42,7 +42,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ResponseEntity<ApiResponse<Void>> handle(MaxUploadSizeExceededException e) {
-        return respond(ErrorCode.FILE_TOO_LARGE, "File is larger than 2 MB.", Map.of());
+        return respond(ErrorCode.FILE_TOO_LARGE, "File is too large (files up to 2 MB, photos up to 5 MB).", Map.of());
     }
 
     @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class,

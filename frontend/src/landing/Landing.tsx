@@ -1,7 +1,7 @@
 import Lenis from 'lenis'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { hasToken } from '../api/client'
+import { hasToken, wakeServer } from '../api/client'
 import { demoLogin } from '../api/endpoints'
 import { useAuth } from '../auth/useAuth'
 import './landing.css'
@@ -18,6 +18,8 @@ export default function Landing() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [entered, setEntered] = useState(() => sessionStorage.getItem('cm.entered') === '1')
+  // Start waking the free backend now, so it is ready when the visitor reaches the buttons.
+  useEffect(wakeServer, [])
 
   async function tryDemo(question?: string) {
     if (busy) return
@@ -68,7 +70,7 @@ export default function Landing() {
               <div className="fly" data-k="fly" />
 
               <nav className="topnav" aria-label="Site">
-                <span className="logo chalk">CampusMate</span>
+                <a href="/login" className="logo chalk" onClick={(e) => { e.preventDefault(); navigate(hasToken() ? '/app' : '/login') }}>CampusMate</a>
                 <span>
                   <a href="/login" onClick={(e) => { e.preventDefault(); navigate('/login') }}>Log in</a>
                   <a href="/register" onClick={(e) => { e.preventDefault(); navigate('/register') }}>Sign up</a>
@@ -289,9 +291,9 @@ function runBoard(el: HTMLElement, entered: boolean, onEnter: () => void): () =>
   fly.replaceChildren(...L.map((l) => { const s = document.createElement('span'); s.textContent = l.c; s.style.fontSize = `${l.s}px`; return s }))
   const spans = Array.from(fly.children) as HTMLElement[]
   const G = [
-    { el: q('g8'), fx: 0.27, sx: -0.6, sy: -0.5, sz: -900, r: -70 },
-    { el: q('g0'), fx: 0.42, sx: 0.7, sy: 0.6, sz: -1400, r: 80 },
-    { el: q('gp'), fx: 0.57, sx: 0.1, sy: -0.9, sz: -1100, r: -40 },
+    { el: q('g8'), sx: -0.6, sy: -0.5, sz: -900, r: -70 },
+    { el: q('g0'), sx: 0.7, sy: 0.6, sz: -1400, r: 80 },
+    { el: q('gp'), sx: 0.1, sy: -0.9, sz: -1100, r: -40 },
   ]
   const caps: [number, number, string][] = [
     [0.22, 0.42, 'This number is <b>yours</b>. Computed from your own data, not guessed.'],
@@ -312,6 +314,9 @@ function runBoard(el: HTMLElement, entered: boolean, onEnter: () => void): () =>
   const word = q('word'), w1 = q('w1'), w2 = q('w2'), w3 = q('w3'), work = q('work'), bunk = q('bunk'), uline = q<SVGSVGElement>('uline'), ulp = q<SVGPathElement>('ulp'), ring = q('ring'), ringp = q<SVGPathElement>('ringp'), big = q('big'), hint = q('hint')
   const figs = Array.from(el.querySelectorAll('.feat figure')) as HTMLElement[]
 
+  let gw: number[] = []
+  document.fonts?.ready.then(() => { gw = [] })
+
   function frame(now: number) {
     const max = document.documentElement.scrollHeight - innerHeight, sy = window.scrollY, p = max > 0 ? cl(sy / max) : 0
     vel = vel * 0.85 + (sy - lastScroll) * 0.15
@@ -329,8 +334,14 @@ function runBoard(el: HTMLElement, entered: boolean, onEnter: () => void): () =>
     hero.style.transform = `scale(${1 + seg(p, 0.12, 0.22) * 0.4})`
 
     const k = ease(seg(p, 0.2, 0.32)), BW = big.clientWidth, wipe = seg(p, 0.44, 0.52)
-    G.forEach((g) => {
-      g.el.style.transform = `translate3d(${g.fx * BW + g.sx * W * (1 - k)}px,${g.sy * H * (1 - k)}px,${g.sz * (1 - k)}px) rotate(${g.r * (1 - k)}deg)`
+    // Lay "8", "0", "%" side by side, centred, with a small gap, whatever the screen width (no overlap on phones).
+    if (!gw.length || gw[0] === 0) gw = G.map((g) => g.el.offsetWidth)
+    const gap = Math.min(40, BW * 0.04)
+    let gx = (BW - gw.reduce((a, b) => a + b, 0) - gap * 2) / 2
+    G.forEach((g, i) => {
+      const x = gx
+      gx += gw[i] + gap
+      g.el.style.transform = `translate3d(${x + g.sx * W * (1 - k)}px,${g.sy * H * (1 - k)}px,${g.sz * (1 - k)}px) rotate(${g.r * (1 - k)}deg)`
       g.el.style.opacity = String((k > 0 ? Math.min(1, k * 1.5) : 0) * (1 - wipe))
     })
     if (k > 0.97 && !locked) { locked = true; G.forEach((g) => { const r = rel(g.el); puff(r.x + r.w / 2, r.y + r.h * 0.85, 40, 2.4, 0.4) }) }
@@ -400,7 +411,7 @@ function runBoard(el: HTMLElement, entered: boolean, onEnter: () => void): () =>
   }
 
   size()
-  const onResize = () => { size(); frame(performance.now()) }
+  const onResize = () => { size(); gw = []; frame(performance.now()) }
   window.addEventListener('resize', onResize)
   let raf = 0
   const loop = (n: number) => { frame(n); raf = requestAnimationFrame(loop) }
@@ -408,7 +419,7 @@ function runBoard(el: HTMLElement, entered: boolean, onEnter: () => void): () =>
   const onVis = () => { if (document.hidden) cancelAnimationFrame(raf); else raf = requestAnimationFrame(loop) }
   document.addEventListener('visibilitychange', onVis)
   document.fonts?.ready.then(paintGhost)
-  const lenis = reduce ? null : new Lenis({ autoRaf: true })
+  const lenis = reduce ? null : new Lenis({ autoRaf: true, lerp: 0.07, wheelMultiplier: 0.85, smoothWheel: true })
 
   // Preloader: the name is written in chalk, then "Take a seat".
   let tick = 0

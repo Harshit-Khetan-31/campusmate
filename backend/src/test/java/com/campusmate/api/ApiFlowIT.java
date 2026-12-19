@@ -64,6 +64,17 @@ class ApiFlowIT {
         return "Bearer " + r.path("data").path("token").asText();
     }
 
+    @Autowired
+    com.campusmate.importer.SampleDataService sample;
+
+    @Autowired
+    com.campusmate.auth.JwtService jwt;
+
+    /** Real accounts can't load sample data through the API any more, so tests put it in directly. */
+    void loadSample(String bearer) {
+        sample.loadInto(jwt.userId(bearer.substring(7)).orElseThrow());
+    }
+
     JsonNode getJson(String path, String token) throws Exception {
         return json.readTree(mvc.perform(get(path).header("Authorization", token))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
@@ -72,7 +83,7 @@ class ApiFlowIT {
     @Test
     void sampleDataGivesTheNumbersFromTheSkill() throws Exception {
         String a = register();
-        mvc.perform(post("/demo/sample").header("Authorization", a)).andExpect(status().isOk());
+        loadSample(a);
 
         JsonNode summary = getJson("/attendance/summary", a);
         assertThat(summary.path("thresholdPercent").asInt()).isEqualTo(75);
@@ -92,7 +103,7 @@ class ApiFlowIT {
     @Test
     void bunkingUsesUpTheLastSpareClassAndCanBeUndone() throws Exception {
         String a = register();
-        mvc.perform(post("/demo/sample").header("Authorization", a)).andExpect(status().isOk());
+        loadSample(a);
 
         String entry = "{\"entries\":[{\"date\":\"2026-12-19\",\"start\":\"09:00\",\"subjectCode\":\"CS301\",\"status\":\"BUNKED\"}]}";
         JsonNode res = json.readTree(mvc.perform(post("/checkin").header("Authorization", a)
@@ -119,7 +130,7 @@ class ApiFlowIT {
     void oneStudentNeverSeesOrChangesAnothersData() throws Exception {
         String a = register();
         String b = register();
-        mvc.perform(post("/demo/sample").header("Authorization", a)).andExpect(status().isOk());
+        loadSample(a);
         mvc.perform(post("/checkin").header("Authorization", a).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"entries\":[{\"date\":\"2026-12-19\",\"start\":\"09:00\",\"subjectCode\":\"CS301\",\"status\":\"BUNKED\"}]}"))
                 .andExpect(status().isOk());
@@ -157,7 +168,7 @@ class ApiFlowIT {
     @Test
     void badRowsAreReportedAndNothingIsSaved() throws Exception {
         String a = register();
-        mvc.perform(post("/demo/sample").header("Authorization", a)).andExpect(status().isOk());
+        loadSample(a);
         byte[] bad = "subject_code,attended,total,as_of\nCS301,45,40,2026-12-18\nZZ999,1,2,2026-12-18\n".getBytes();
         JsonNode preview = json.readTree(mvc.perform(multipart("/import/preview").file(new MockMultipartFile("file", "a.csv", "text/csv", bad))
                         .param("type", "attendance-summary").header("Authorization", a))
@@ -173,7 +184,7 @@ class ApiFlowIT {
     @Test
     void mateAsksAboutTheUnmarkedClassFirstAndGivesButtons() throws Exception {
         String a = register();
-        mvc.perform(post("/demo/sample").header("Authorization", a)).andExpect(status().isOk());
+        loadSample(a);
         JsonNode r = json.readTree(mvc.perform(post("/chat").header("Authorization", a).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"can I bunk dbms?\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
@@ -191,6 +202,23 @@ class ApiFlowIT {
         String token = "Bearer " + r.path("token").asText();
         assertThat(getJson("/gpa", token).path("cgpa").decimalValue()).isPositive();
         assertThat(getJson("/timetable/week", token).path("days").size()).isEqualTo(6);
+    }
+
+    @Test
+    void realAccountsCannotLoadSampleData() throws Exception {
+        String a = register();
+        mvc.perform(post("/demo/sample").header("Authorization", a)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deletingMyDataLeavesOtherStudentsAlone() throws Exception {
+        String a = register(), b = register();
+        loadSample(a);
+        loadSample(b);
+        mvc.perform(delete("/me/data").header("Authorization", a)).andExpect(status().isOk());
+        assertThat(getJson("/attendance/summary", a).path("subjects").size()).isZero();
+        assertThat(getJson("/me", a).path("hasData").asBoolean()).isFalse();
+        assertThat(getJson("/attendance/summary", b).path("subjects").size()).isPositive();
     }
 
     private static JsonNode find(JsonNode subjects, String code) {

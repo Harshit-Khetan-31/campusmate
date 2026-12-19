@@ -23,7 +23,7 @@ spring:
     enabled: true                   # runs db/migration/V*__*.sql on startup
   servlet:
     multipart:
-      max-file-size: 2MB            # one import file
+      max-file-size: 5MB            # one upload (CSV/XLSX capped at 2 MB in code, photos at 5 MB)
       max-request-size: 10MB        # several files dropped at once
 
 server:
@@ -52,6 +52,7 @@ app:
     api-key: ${GROQ_API_KEY:}       # optional: without it Mate uses the rule-based engine
     base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
     model: ${GROQ_MODEL:llama-3.3-70b-versatile}
+    vision-model: ${GROQ_VISION_MODEL:qwen/qwen3.8-27b}   # reads timetable/attendance photos (Groq preview model, Dec 2026)
   frontend-origin: ${FRONTEND_ORIGIN:http://localhost:5173}
   rate-limit-enabled: true
   zone: Asia/Kolkata

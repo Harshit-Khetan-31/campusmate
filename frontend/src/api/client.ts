@@ -30,6 +30,49 @@ export function authHeader(): Record<string, string> {
 
 export const hasToken = () => token !== null
 
+// The free backend sleeps after 15 idle minutes and takes up to about a minute to wake. While it wakes, requests fail
+// (network error, or Render's own 502/503 page without CORS headers). We retry quietly for up to 90 seconds and tell
+// any listener (the WakeBanner) so the student sees "waking up" instead of an error.
+const WAKE_LIMIT_MS = 90_000
+const wakeListeners = new Set<(waking: boolean) => void>()
+let wakingRequests = 0
+function setWaking(delta: number) {
+  const before = wakingRequests > 0
+  wakingRequests = Math.max(0, wakingRequests + delta)
+  if (before !== wakingRequests > 0) wakeListeners.forEach((l) => l(wakingRequests > 0))
+}
+export function onWaking(listener: (waking: boolean) => void) {
+  wakeListeners.add(listener)
+  return () => { wakeListeners.delete(listener) }
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+async function fetchWaking(url: string, init: RequestInit): Promise<Response> {
+  const until = Date.now() + WAKE_LIMIT_MS
+  let waking = false
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const res = await fetch(url, init)
+        const ours = (res.headers.get('content-type') ?? '').includes('application/json')
+        // Our own API always answers JSON; a 502/503/504 without JSON is the host saying "still starting".
+        if (ours || ![502, 503, 504].includes(res.status) || Date.now() > until) return res
+      } catch (e) {
+        if (Date.now() > until) throw e
+      }
+      if (!waking) { waking = true; setWaking(1) }
+      await sleep(Math.min(6000, 1500 + attempt * 1000))
+    }
+  } finally {
+    if (waking) setWaking(-1)
+  }
+}
+
+/** Starts waking the backend early (homepage, login page) so it is ready by the time the student clicks. */
+export function wakeServer() {
+  fetch(`${API_URL}/health`).catch(() => undefined)
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -37,14 +80,14 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   let res: Response
   try {
-    res = await fetch(`${API_URL}${path}`, { ...init, headers })
+    res = await fetchWaking(`${API_URL}${path}`, { ...init, headers })
   } catch {
-    throw new ApiFailure({ code: 'NETWORK', message: 'Could not reach the server. It may be waking up, try again in a minute.' })
+    throw new ApiFailure({ code: 'NETWORK', message: 'Could not reach the server. Check your internet connection and try again.' })
   }
 
   const body = (await res.json().catch(() => null)) as ApiEnvelope<T> | null
   if (res.status === 401) setToken(null)
-  if (!body) throw new ApiFailure({ code: 'INTERNAL_ERROR', message: 'Unexpected response from the server.' })
+  if (!body) throw new ApiFailure({ code: 'INTERNAL_ERROR', message: 'The server is still starting. Try again in a few seconds.' })
   if (!body.success || body.error) throw new ApiFailure(body.error ?? { code: 'INTERNAL_ERROR', message: 'Request failed.' })
   return body.data as T
 }
