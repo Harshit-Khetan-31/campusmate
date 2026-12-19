@@ -53,6 +53,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 async function fetchWaking(url: string, init: RequestInit): Promise<Response> {
   const until = Date.now() + WAKE_LIMIT_MS
   let waking = false
+  // A sleeping backend often just hangs for 20-40 s instead of failing, so show the banner when a request is slow.
+  // (Not for uploads: reading a photo legitimately takes a while and is not a wake-up.)
+  const slow = init.body instanceof FormData ? undefined : setTimeout(() => { if (!waking) { waking = true; setWaking(1) } }, 4000)
   try {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -67,6 +70,7 @@ async function fetchWaking(url: string, init: RequestInit): Promise<Response> {
       await sleep(Math.min(6000, 1500 + attempt * 1000))
     }
   } finally {
+    if (slow) clearTimeout(slow)
     if (waking) setWaking(-1)
   }
 }
