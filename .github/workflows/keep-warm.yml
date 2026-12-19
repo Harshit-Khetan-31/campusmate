@@ -1,0 +1,13 @@
+# Pings the backend every 10 minutes so Render's free plan does not put it to sleep (it sleeps after 15 idle minutes
+# and then needs 30-60 s to wake, which looks like "could not reach the server" on a slow network).
+name: keep-warm
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping health endpoint
+        run: curl -fsS --retry 3 --retry-delay 10 --max-time 90 https://campusmate-01na.onrender.com/api/health
