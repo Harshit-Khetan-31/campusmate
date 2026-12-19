@@ -40,6 +40,8 @@ Always label as a plan based on imported data, assuming all other classes are at
 - SGPA = Σ(credit × gradePoint) / Σ credits (subjects with credits > 0). Grade points from a configurable table
   (default 10-point: O=10, A+=9, A=8, B+=7, B=6, C=5, P=4, F=0).
 - CGPA = Σ(SGPA_i × credits_i) / Σ credits_i over semesters.
+- PP (passed) / NP (not passed) are grades of 0-credit pass/fail courses: valid only with 0 credits (else a row error),
+  no grade points, never in SGPA/CGPA. A semester with only PP/NP rows has no SGPA.
 - Target: required SGPA next sem = (target × (C_done + C_next) − CGPA × C_done) / C_next; if > 10 say "not reachable this sem".
 GPA uses BigDecimal (scale 2, HALF_UP) because it's a weighted average, not a count.
 

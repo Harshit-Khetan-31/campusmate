@@ -38,6 +38,13 @@ public final class GpaMath {
             if (g.credits() < 0) {
                 throw new IllegalArgumentException("credits must be 0 or more");
             }
+            if (scale.isNonCredit(g.grade())) {
+                if (g.credits() > 0) {
+                    throw new IllegalArgumentException("grade " + g.grade() + " is only for 0-credit courses ("
+                            + g.subjectCode() + " has " + g.credits() + ")");
+                }
+                continue;
+            }
             if (g.credits() == 0) {
                 continue;
             }

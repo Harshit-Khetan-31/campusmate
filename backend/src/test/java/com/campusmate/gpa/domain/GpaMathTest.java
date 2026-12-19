@@ -47,6 +47,54 @@ class GpaMathTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** The real Sem 1 grade card that failed to import: 7 graded courses plus one 0-credit PP course. */
+    @Test
+    void ppZeroCreditCourseIsShownButNotCounted() {
+        List<GradeEntry> sem1 = List.of(
+                new GradeEntry(1, "25CS1ESIPP", 4, "O"),
+                new GradeEntry(1, "25CS1ETIAA", 3, "O"),
+                new GradeEntry(1, "25CY1BSCCS", 4, "O"),
+                new GradeEntry(1, "25MA1AECEN", 1, "A"),
+                new GradeEntry(1, "25MA1BSMCS", 4, "O"),
+                new GradeEntry(1, "25MA1HSICE", 0, "PP"),
+                new GradeEntry(1, "25ME1AEDL", 1, "O"),
+                new GradeEntry(1, "25ME1ESIME", 3, "O"));
+        GpaSummary s = GpaMath.summarize(sem1, TEN);
+        // 19 credits x 10 + 1 credit x 8 = 198 over 20 credits = 9.90
+        assertThat(s.totalCredits()).isEqualTo(20);
+        assertThat(s.semesters().get(0).sgpa()).isEqualByComparingTo("9.90");
+        assertThat(s.cgpa()).isEqualByComparingTo("9.90");
+    }
+
+    @Test
+    void ppAndNpAreKnownLowerCaseTooButHaveNoPoints() {
+        assertThat(TEN.isKnown("pp")).isTrue();
+        assertThat(TEN.isKnown("NP")).isTrue();
+        assertThat(TEN.isNonCredit(" pp ")).isTrue();
+        assertThat(TEN.isNonCredit("P")).isFalse();
+        assertThatThrownBy(() -> TEN.pointsFor("PP")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(TEN.describe()).isEqualTo("O, A+, A, B+, B, C, P, F, PP, NP");
+    }
+
+    @Test
+    void nonCreditGradeWithCreditsIsRejected() {
+        assertThatThrownBy(() -> GpaMath.summarize(List.of(new GradeEntry(1, "HS101", 2, "PP")), TEN))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> GpaMath.summarize(List.of(new GradeEntry(1, "HS101", 1, "NP")), TEN))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void semesterWithOnlyPassFailCourseHasNoSgpa() {
+        GpaSummary s = GpaMath.summarize(List.of(
+                new GradeEntry(1, "MA101", 4, "A"),
+                new GradeEntry(2, "HS201", 0, "PP"),
+                new GradeEntry(2, "HS202", 0, "NP")), TEN);
+        assertThat(s.semesters()).hasSize(1);
+        assertThat(s.semesters().get(0).semester()).isEqualTo(1);
+        assertThat(s.cgpa()).isEqualByComparingTo("8.00");
+    }
+
     @Test
     void targetReachable() {
         // (8.5 * 38 - 8.17 * 18) / 20 = 8.797

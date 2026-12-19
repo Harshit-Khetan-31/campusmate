@@ -13,6 +13,12 @@ Time boxes assume starting ~19:30. Tick `[x]` when `scripts/check.sh` passes for
 - [ ] **T7 Chat (60 min)** rule-based chat first (works offline), then Groq tool-calling with fallback. *Rules engine + Groq engine written; review hardening done 2026-12-19 (number guard, arg clamps); chat tests pass with fake tools; Groq never called for real (no key yet).*
 - [ ] **T8 Polish + demo prep (45 min)** empty/error states, red-teamer pass, docs/DEMO.md script, wake the Render service before demo.
 
+## GPA planning (full plan and open questions: plan/GPA-PLAN.md)
+- [x] **T9 PP grades (30 min)** PP/NP accepted for 0-credit pass/fail courses, never counted in SGPA/CGPA; PP with credits is a row error. *Done 2026-12-19: GpaMathTest + ImportGradesTest pass.*
+- [ ] **T10 Semester overview (90 min)** `GET /gpa` adds per-sem subjects, running CGPA, best sem; semester-scoped grade import (replace only the semesters in the file); grade-card UI.
+- [ ] **T11 Degree target planner (60 min)** required SGPA over the remaining semesters, max reachable / min guaranteed CGPA.
+- [ ] **T12 Marks needed per subject (3-4 h)** college rule table (not a trained model), checked against past marks; CIE import; exact per-subject SEE marks and cheapest grade plan. Needs the BMSCE regulation details first.
+
 ## ✂ Cut line (if it's past 04:30 and T4 isn't done)
 Drop in this order: GPA page → trend chart → Groq AI (keep rule-based chat) → 3D sections 3–5 (keep hero + features).
 Never drop: T1 tests, import, dashboard, ownership checks, deploy.

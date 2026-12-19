@@ -335,6 +335,11 @@ public class ImportService {
                 String code = f(field, "subject_code", () -> Cells.code(r.get("subject_code")));
                 int credits = f(field, "credits", () -> Cells.integer(r.get("credits"), "credits", 0, 40));
                 String grade = f(field, "grade", () -> grade(r.get("grade")));
+                if (credits > 0 && GradeScale.TEN_POINT.isNonCredit(grade)) {
+                    field[0] = "grade";
+                    throw new IllegalArgumentException("grade '" + grade + "' is only for 0-credit courses; set credits to 0 "
+                            + "or use a letter grade");
+                }
                 yield new GradeRow(sem, code, credits, grade);
             }
             case HOLIDAYS -> {
@@ -407,7 +412,7 @@ public class ImportService {
     private static String grade(String v) {
         String g = Cells.required(v, "grade").toUpperCase(Locale.ROOT);
         if (!GradeScale.TEN_POINT.isKnown(g)) {
-            throw new IllegalArgumentException("grade '" + v + "' is not one of O, A+, A, B+, B, C, P, F");
+            throw new IllegalArgumentException("grade '" + v + "' is not one of " + GradeScale.TEN_POINT.describe());
         }
         return g;
     }

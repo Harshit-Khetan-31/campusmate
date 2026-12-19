@@ -57,7 +57,7 @@ WENT counts present, BUNKED absent, CANCELLED not counted; leave (`L`) counts ab
 | GET | /deadlines | `days` (default 14, 0 = all) | `[{id,title,subjectCode,due,daysLeft,done}]` |
 | PATCH | /deadlines/{id} | `{done}` | deadline |
 | GET | /exams/upcoming | – | `[{id,subjectCode,name,date,start,room,daysLeft}]` |
-| GET | /gpa | – | `{semesters:[{sem,sgpa,credits}], cgpa, totalCredits}` |
+| GET | /gpa | – | `{semesters:[{sem,sgpa,credits}], cgpa, totalCredits}`. Grades: O, A+, A, B+, B, C, P, F; PP/NP are valid only with 0 credits and never count (a semester with only PP/NP rows has no SGPA) |
 | POST | /gpa/target | `{targetCgpa, nextSemCredits}` | `{requiredSgpa, reachable}` |
 
 `PlannerResult`: `{from,to, fullDaysOff:[date], perSubject:[{subjectCode, upcoming, skipBudget, remainingBudget}],

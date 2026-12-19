@@ -106,7 +106,8 @@ public class PhotoReader {
                 Reply with JSON only: {"type": "<one type below>", "rows": [ {column: value, ...} ], "notes": "<short note \
                 about anything unclear, or empty>"}.
                 Formats: weekday = MONDAY..SUNDAY; times = HH:mm 24-hour; dates = YYYY-MM-DD; numbers = digits only; \
-                subject_code = the course code as written (e.g. CS301); kind = LECTURE, LAB or TUTORIAL.
+                subject_code = the course code as written (e.g. CS301); kind = LECTURE, LAB or TUTORIAL; \
+                grade = the letter grade as written (O, A+, A, B+, B, C, P, F, or PP / NP for 0-credit pass/fail courses).
                 Types and their columns:
                 """);
         for (ImportType t : ImportType.ORDER) {

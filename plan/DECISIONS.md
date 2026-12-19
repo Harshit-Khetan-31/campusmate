@@ -8,3 +8,5 @@
 - **Rate limits + guest cleanup (security review, 2026-12-19):** in-memory per-IP limits on /auth/demo (30/h), /auth/register (30/h), /auth/login (60/15 min), /import/photo (60/h); sized for a hostel sharing one public IP; guest accounts auto-deleted after 24 h. One backend instance only, so in-memory is enough; move to a shared store if we scale out.
 - **Chat number guard:** every number in an AI reply must appear as a whole number in tool results, tool arguments or today's date; the student's own message no longer counts as evidence.
 - **three.js packages kept installed but unused:** homepage is a CSS/canvas chalkboard scene (lazy-loaded, reduced-motion aware). R3F scene stays deferred in docs/ROADMAP.md.
+- **PP/NP grades (2026-12-19):** 0-credit pass/fail courses get PP/NP. Validated in Java (`GradeScale`), not a DB constraint, so no migration; they are shown but never counted in SGPA/CGPA.
+- **Marks-needed uses the college's rule table, not a trained model:** grades are a fixed function of marks in the regulations; a model trained on one student's ~40 rows would guess band edges. Past marks become a replay test that proves the table. See plan/GPA-PLAN.md.

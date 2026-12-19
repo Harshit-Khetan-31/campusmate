@@ -21,6 +21,8 @@
 - Local secrets/.env still has the OLD Neon password (ApiFlowIT can't connect locally); Render has the new one.
 - Speed (8440166, 9f4492e): summary reuses loaded rows (5 fewer queries), Today staggers requests, Hikari warm pool, login 'waking' line, GitHub Actions keep-warm every 10 min (first run passed). Live sample numbers re-checked identical. Not measured: cold start before/after (local Docker test blocked by old Neon password in secrets/.env).
 - NEXT FEATURE (planned, not built): grade card + GPA overview + marks-needed calculator + PP (0-credit) grades. Full plan with questions for the student: plan/GRADES-PLAN.md. Quick fact: 'PP' import error comes from importer/ImportService.grade() + gpa/domain/GradeScale (DB column already fits PP).
+## Done 2026-12-19 afternoon
+- T9: PP/NP grades for 0-credit courses (GradeScale, GpaMath, ImportService, photo prompt, docs, sample grades). 18 unit tests pass. Full GPA plan T10-T12 in plan/GPA-PLAN.md, waiting for the student's review + regulation details.
 ## Next
 1. No git remote yet: create a private GitHub repo and push feature/demo-build.
 2. T6 deploy per docs/DEPLOY.md: Render Docker backend (Dockerfile verified locally), set FRONTEND_ORIGIN (https, no trailing slash), VITE_API_URL, tighten CSP connect-src.
