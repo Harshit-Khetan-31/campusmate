@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { loadSample, setThreshold } from '../../api/endpoints'
+import { getSubjects, loadSample, setThreshold } from '../../api/endpoints'
 import { useAuth } from '../../auth/useAuth'
 import { RuleSettings } from '../../components/RuleSettings'
 import { Btn, MateSays, Panel } from '../../components/ui'
@@ -17,10 +17,19 @@ export default function WelcomePage() {
   const [rule, setRule] = useState(user?.thresholdPercent ?? 75)
   const [clear, setClear] = useState<number | null>(user?.clearPercent ?? null)
   const [way, setWay] = useState<'quick' | 'files' | 'photo' | null>(null)
+  // after a timetable (or any file) that left subjects without attendance, ask for the attendance before finishing
+  const [followUp, setFollowUp] = useState(false)
 
   const saveRule = useMutation({ mutationFn: () => setThreshold(rule, clear), onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); setStep(1) } })
   const sample = useMutation({ mutationFn: loadSample, onSuccess: () => done() })
-  const done = () => { qc.invalidateQueries(); setStep(2) }
+  const done = async () => {
+    qc.invalidateQueries()
+    try {
+      const subjects = await qc.fetchQuery({ queryKey: ['subjects'], queryFn: getSubjects, staleTime: 0 })
+      if (subjects.some((x) => !x.hasAttendance)) { setFollowUp(true); return }
+    } catch { /* the board still works without it */ }
+    setStep(2)
+  }
   const first = user?.name.split(' ')[0] ?? 'there'
 
   return (
@@ -43,6 +52,13 @@ export default function WelcomePage() {
 
       {step === 1 && (
         <div className="grid gap-6">
+          {followUp ? (
+            <>
+              <MateSays mood="motivate">Got your subjects. Now tell me your attendance for each one.</MateSays>
+              <QuickAdd onDone={() => setStep(2)} />
+              <Btn variant="quiet" className="justify-self-start" onClick={() => setStep(2)}>Skip for now</Btn>
+            </>
+          ) : <>
           <MateSays mood="careful">Let's get your data in. Pick whatever's easiest.</MateSays>
           {way === null && (
             <div className="grid gap-4 md:grid-cols-3">
@@ -71,6 +87,7 @@ export default function WelcomePage() {
               </Btn>
             )}
           </div>
+          </>}
         </div>
       )}
 

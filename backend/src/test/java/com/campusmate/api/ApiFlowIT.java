@@ -173,7 +173,9 @@ class ApiFlowIT {
         JsonNode preview = json.readTree(mvc.perform(multipart("/import/preview").file(new MockMultipartFile("file", "a.csv", "text/csv", bad))
                         .param("type", "attendance-summary").header("Authorization", a))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
-        assertThat(preview.path("errors")).hasSize(2);
+        // only the impossible 45 of 40 is an error now: an unknown subject (ZZ999) is created instead of refused
+        assertThat(preview.path("errors")).hasSize(1);
+        assertThat(preview.path("errors").get(0).path("field").asText()).isEqualTo("attended");
         mvc.perform(multipart("/import/commit").file(new MockMultipartFile("file", "a.csv", "text/csv", bad))
                         .param("type", "attendance-summary").param("mode", "append").header("Authorization", a))
                 .andExpect(status().isUnprocessableEntity())
@@ -504,6 +506,90 @@ class ApiFlowIT {
                         .header("Authorization", a).header("Origin", "https://evil.example").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"totalSemesters\":8}"))
                 .andExpect(status().isForbidden());
+    }
+
+    // ---------------------------------------------------------------- timetable and attendance in either order
+
+    static final String PHOTO_TIMETABLE = "weekday,start,end,subject_code,room,kind\n"
+            + "MONDAY,10:40,11:35,MAT (T/P),,LECTURE\nMONDAY,11:35,12:30,ETC-I,,LECTURE\nMONDAY,12:30,13:25,CHE,,LECTURE\n"
+            + "MONDAY,13:25,14:20,INDUCTION ORIENTATION,,LECTURE\nTUESDAY,08:30,12:30,ENGL,,LECTURE\nTUESDAY,13:25,14:20,ICO,,LECTURE\n"
+            + "WEDNESDAY,08:30,09:25,PLC,,LECTURE\nWEDNESDAY,09:25,10:20,ESC-I,,LECTURE\n";
+
+    @Test
+    void timetableFirstCreatesTheSubjectsAndAttendanceUsesThem() throws Exception {
+        String a = register();
+        JsonNode r = importCsv(a, "timetable.csv", PHOTO_TIMETABLE, true);
+        assertThat(r.get(0).path("errors")).isEmpty();
+        assertThat(r.get(0).path("imported").asInt()).isEqualTo(8);
+        assertThat(r.get(0).path("subjects").size()).isEqualTo(8);                       // each text is listed for the student to check
+        assertThat(r.get(0).path("subjects").get(0).path("isNew").asBoolean()).isTrue();
+
+        JsonNode subjects = getJson("/subjects", a);
+        assertThat(subjects).hasSize(8);
+        JsonNode mat = find2(subjects, "MAT");
+        assertThat(mat.path("name").asText()).isEqualTo("MAT (T/P)");
+        assertThat(mat.path("inTimetable").asBoolean()).isTrue();
+        assertThat(mat.path("hasAttendance").asBoolean()).isFalse();
+        assertThat(getJson("/attendance/summary", a).path("subjects")).isEmpty();            // no attendance yet
+
+        // the attendance form is filled from these subjects: the codes come back, no new subject is made
+        JsonNode summary = postJson("/attendance/quick", a, "{\"subjects\":[{\"code\":\"MAT\",\"name\":\"Mathematics\",\"attended\":20,\"total\":24},"
+                + "{\"code\":\"PLC\",\"name\":\"PLC\",\"attended\":18,\"total\":22},{\"name\":\"Library hour\",\"attended\":5,\"total\":6}]}", 200).path("data");
+        assertThat(summary.path("subjects")).hasSize(3);
+        JsonNode after = getJson("/subjects", a);
+        assertThat(after).hasSize(9);                                                      // only "Library hour" is new
+        assertThat(find2(after, "MAT").path("hasAttendance").asBoolean()).isTrue();
+        assertThat(find2(after, "MAT").path("name").asText()).isEqualTo("Mathematics");    // renamed from the form
+        assertThat(find2(after, "CHE").path("hasAttendance").asBoolean()).isFalse();
+        assertThat(getJson("/timetable/week", a).path("days").path("MONDAY")).hasSize(4);
+    }
+
+    @Test
+    void attendanceFirstTheTimetableFindsTheSubjectsByNameInitialsOrStart() throws Exception {
+        String a = register();
+        postJson("/attendance/quick", a, "{\"subjects\":[{\"name\":\"Operating Systems\",\"attended\":27,\"total\":40},"
+                + "{\"name\":\"Chemistry\",\"attended\":20,\"total\":24}]}", 200);
+        assertThat(getJson("/subjects", a)).hasSize(2);
+
+        JsonNode r = importCsv(a, "timetable.csv", "weekday,start,end,subject_code\nMONDAY,09:00,10:00,OS\nMONDAY,10:00,11:00,CHE\n"
+                + "TUESDAY,09:00,10:00,Operating Systems\nTUESDAY,10:00,11:00,PLC\n", true);
+        assertThat(r.get(0).path("errors")).isEmpty();
+        assertThat(r.get(0).path("imported").asInt()).isEqualTo(4);
+        JsonNode subjects = getJson("/subjects", a);
+        assertThat(subjects).hasSize(3);                                                    // OS and CHE were found; only PLC is new
+        assertThat(find2(subjects, "OS").path("inTimetable").asBoolean()).isTrue();
+        assertThat(find2(subjects, "CHEMISTRY").path("inTimetable").asBoolean()).isTrue();
+        assertThat(find2(subjects, "PLC").path("hasAttendance").asBoolean()).isFalse();
+        // the preview of the same file saves nothing
+        String b = register();
+        MockMultipartHttpServletRequestBuilder req = multipart("/import/auto");
+        req.param("mode", "preview").param("replace", "true");
+        req.file(new MockMultipartFile("files", "timetable.csv", "text/csv", PHOTO_TIMETABLE.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        JsonNode preview = json.readTree(mvc.perform(req.header("Authorization", b)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
+        assertThat(preview.get(0).path("errors")).isEmpty();
+        assertThat(preview.get(0).path("imported").asInt()).isZero();
+        assertThat(getJson("/subjects", b)).isEmpty();
+    }
+
+    @Test
+    void subjectsArePrivateAndCanBeRenamed() throws Exception {
+        String a = register(), b = register();
+        importCsv(a, "timetable.csv", "weekday,start,end,subject_code\nMONDAY,09:00,10:00,ETC-I\n", true);
+        assertThat(getJson("/subjects", b)).isEmpty();
+        patchJson("/subjects/ETC-I", b, "{\"name\":\"Hacked\"}", 404);
+        JsonNode list = patchJson("/subjects/ETC-I", a, "{\"name\":\"Electronics and Communication\",\"credits\":3}", 200).path("data");
+        assertThat(find2(list, "ETC-I").path("name").asText()).isEqualTo("Electronics and Communication");
+        assertThat(find2(list, "ETC-I").path("credits").asInt()).isEqualTo(3);
+        patchJson("/subjects/ETC-I", a, "{\"name\":\"\"}", 400);
+    }
+
+    private static JsonNode find2(JsonNode subjects, String code) {
+        for (JsonNode s : subjects) {
+            if (s.path("code").asText().equals(code)) {
+                return s;
+            }
+        }
+        throw new AssertionError("no subject " + code + " in " + subjects);
     }
 
     private static JsonNode find(JsonNode subjects, String code) {

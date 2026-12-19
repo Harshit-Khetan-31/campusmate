@@ -1,7 +1,7 @@
 import { API_URL, api, authHeader } from './client'
 import type {
   AttendanceSummary, AuthResult, Brief, ChatReply, CheckinEntry, Deadline, DegreePlan, Exam, Gpa, GpaTarget, GradingScheme,
-  ImportResult, Marks, MarksPlan, PhotoRead, PendingCheckin, PlannerResult, RecentCheckin, SchemeCheck, Today, User, Week,
+  ImportResult, Marks, MarksPlan, SubjectInfo, PhotoRead, PendingCheckin, PlannerResult, RecentCheckin, SchemeCheck, Today, User, Week,
   WhatIfResult,
 } from './types'
 
@@ -26,6 +26,10 @@ export function readPhoto(image: Blob, type: string) {
   if (type !== 'auto') form.append('type', type)
   return api<PhotoRead>('/import/photo', { method: 'POST', body: form })
 }
+
+export const getSubjects = () => api<SubjectInfo[]>('/subjects')
+export const renameSubject = (code: string, name: string) =>
+  api<SubjectInfo[]>(`/subjects/${encodeURIComponent(code)}`, { method: 'PATCH', body: json({ name }) })
 
 export const getSummary = () => api<AttendanceSummary>('/attendance/summary')
 export const whatIf = (subjectCode: string, attendNext: number, missNext: number) =>

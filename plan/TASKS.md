@@ -21,6 +21,8 @@ Time boxes assume starting ~19:30. Tick `[x]` when `scripts/check.sh` passes for
 
 - [x] **T13 Attendance zones + integrated courses** clear >=85 / condonation 75 up to 85 / not eligible <75; theory and lab linked as parts of one course, weakest part decides; planner stays clear by default. *Built 2026-12-19 (boundary + brute-force tests, 20 ApiFlowIT on a throwaway DB). Not pushed.*
 
+- [x] **T14 Files in any order** timetable-first creates the subjects; attendance rows are prefilled from them; attendance-first subjects are matched by code, name, initials or start of name; "Your subjects" rename panel; welcome flow asks for attendance after a timetable. *Built 2026-12-19 (resolver + end-to-end tests).*
+
 ## ✂ Cut line (if it's past 04:30 and T4 isn't done)
 Drop in this order: GPA page → trend chart → Groq AI (keep rule-based chat) → 3D sections 3–5 (keep hero + features).
 Never drop: T1 tests, import, dashboard, ownership checks, deploy.

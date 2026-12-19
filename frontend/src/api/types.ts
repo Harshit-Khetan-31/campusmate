@@ -154,6 +154,18 @@ export type MarksPlan = {
   schemeConfirmed: boolean
 }
 
+/** What a subject text in a timetable / attendance file turned into: an existing subject, or a new one made from it. */
+export type SubjectNote = { label: string; code: string; name: string; isNew: boolean }
+export type SubjectInfo = {
+  code: string
+  name: string
+  credits: number
+  part: 'THEORY' | 'LAB' | null
+  componentOf: string | null
+  hasAttendance: boolean
+  inTimetable: boolean
+}
+
 export type ImportResult = {
   fileName: string
   type: string | null
@@ -162,6 +174,7 @@ export type ImportResult = {
   imported: number
   preview: Record<string, string>[]
   errors: { row: number; field: string; message: string }[]
+  subjects: SubjectNote[]
 }
 
 export type ChatAction = { label: string; type: 'CHECKIN'; entry: CheckinEntry }

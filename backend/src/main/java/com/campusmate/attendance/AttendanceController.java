@@ -6,6 +6,8 @@ import com.campusmate.attendance.AttendanceDtos.ComponentRequest;
 import com.campusmate.attendance.AttendanceDtos.CheckinResult;
 import com.campusmate.attendance.AttendanceDtos.PendingCheckin;
 import com.campusmate.attendance.AttendanceDtos.QuickRequest;
+import com.campusmate.attendance.AttendanceDtos.RenameRequest;
+import com.campusmate.attendance.AttendanceDtos.SubjectInfo;
 import com.campusmate.attendance.AttendanceDtos.RecentCheckin;
 import com.campusmate.attendance.AttendanceDtos.WhatIfRequest;
 import com.campusmate.attendance.AttendanceDtos.WhatIfResult;
@@ -43,6 +45,16 @@ public class AttendanceController {
     @PostMapping("/attendance/what-if")
     public ApiResponse<WhatIfResult> whatIf(@Valid @RequestBody WhatIfRequest r) {
         return ApiResponse.ok(attendance.whatIf(CurrentUser.id(), r.subjectCode(), r.attendNext(), r.missNext()));
+    }
+
+    @GetMapping("/subjects")
+    public ApiResponse<List<SubjectInfo>> subjects() {
+        return ApiResponse.ok(attendance.subjectList(CurrentUser.id()));
+    }
+
+    @PatchMapping("/subjects/{code}")
+    public ApiResponse<List<SubjectInfo>> rename(@PathVariable String code, @Valid @RequestBody RenameRequest r) {
+        return ApiResponse.ok(attendance.renameSubject(CurrentUser.id(), code, r.name(), r.credits()));
     }
 
     /** Links a subject as the theory/lab part of another subject (integrated course), or unlinks it. */

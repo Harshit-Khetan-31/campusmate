@@ -5,9 +5,9 @@ Dates `YYYY-MM-DD`, times `HH:mm` (24 h), weekdays `MONDAY…SATURDAY`. Examples
 | type | columns | notes |
 |---|---|---|
 | subjects | code,name,credits,faculty,component_of,part | code unique per user. For an integrated course (theory + lab), add the lab as its own subject with `component_of` = the main subject's code and `part` = LAB (or THEORY); each part keeps its own attendance. Leave both empty for a normal subject |
-| timetable | weekday,start,end,subject_code,room,kind | kind = LECTURE/LAB/TUTORIAL |
+| timetable | weekday,start,end,subject_code,room,kind | kind = LECTURE/LAB/TUTORIAL. `subject_code` may be the code or just the name or abbreviation (OS, CHE, "MAT (T/P)"): it is matched to your subjects or becomes a new subject, so the timetable can come before the attendance |
 | attendance-daily | date,subject_code,status | status = P / A / L (L = leave, counted per college rule) |
-| attendance-summary | subject_code,attended,total,as_of | quick option if the portal only shows totals |
+| attendance-summary | subject_code,attended,total,as_of | quick option if the portal only shows totals. `subject_code` may be a name too (same matching as the timetable) |
 | deadlines | title,subject_code,due_date | |
 | exams | subject_code,name,date,start,room | |
 | grades | semester,subject_code,credits,grade | grade = O, A+, A, B+, B, C, P, F (10-point scale); PP (passed) / NP (not passed) only for 0-credit pass/fail courses, shown but never counted in SGPA/CGPA |

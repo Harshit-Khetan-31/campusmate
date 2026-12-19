@@ -43,6 +43,14 @@ public final class AttendanceDtos {
         }
     }
 
+    /** One of the student's subjects, wherever it came from (timetable, attendance or a subjects file). */
+    public record SubjectInfo(String code, String name, int credits, String part, String componentOf,
+                              boolean hasAttendance, boolean inTimetable) {
+    }
+
+    public record RenameRequest(@NotBlank @Size(max = 120) String name, @Min(0) @Max(40) Integer credits) {
+    }
+
     public record CoursePart(String subjectCode, String subjectName, String part, Double percent, AttendanceStatus status,
                              AttendanceZone zone) {
     }

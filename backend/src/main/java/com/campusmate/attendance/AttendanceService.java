@@ -13,6 +13,7 @@ import com.campusmate.attendance.domain.AttendanceStatus;
 import com.campusmate.attendance.domain.AttendanceZone;
 import com.campusmate.common.CampusMateException;
 import com.campusmate.common.ErrorCode;
+import com.campusmate.timetable.TimetableSlotRepository;
 import com.campusmate.user.UserService;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -36,9 +37,12 @@ public class AttendanceService {
     private final AttendanceRecordRepository records;
     private final UserService users;
     private final CheckinService checkins;
+    private final TimetableSlotRepository slots;
 
     public AttendanceService(SubjectRepository subjects, AttendanceBaselineRepository baselines,
-                             AttendanceRecordRepository records, UserService users, CheckinService checkins) {
+                             AttendanceRecordRepository records, UserService users, CheckinService checkins,
+                             TimetableSlotRepository slots) {
+        this.slots = slots;
         this.subjects = subjects;
         this.baselines = baselines;
         this.records = records;
@@ -112,6 +116,31 @@ public class AttendanceService {
                     parts.stream().map(x -> new CoursePart(x.subjectCode(), x.subjectName(), x.part(), x.percent(), x.status(), x.zone())).toList()));
         });
         return List.copyOf(out);
+    }
+
+    /**
+     * Every subject of the student with where it already appears: attendance (so the quick-add form only asks for the
+     * ones that still need it) and the timetable. Subjects from a timetable photo show up here before any attendance.
+     */
+    public List<AttendanceDtos.SubjectInfo> subjectList(long userId) {
+        java.util.Set<String> withAttendance = new java.util.HashSet<>();
+        baselines.findByUserId(userId).forEach(b -> withAttendance.add(b.getSubjectCode()));
+        records.findByUserId(userId).forEach(r -> withAttendance.add(r.getSubjectCode()));
+        java.util.Set<String> inTimetable = new java.util.HashSet<>();
+        slots.findByUserIdOrderByWeekdayAscStartTimeAsc(userId).forEach(x -> inTimetable.add(x.getSubjectCode()));
+        return subjects.findByUserIdOrderByCode(userId).stream()
+                .map(x -> new AttendanceDtos.SubjectInfo(x.getCode(), x.getName(), x.getCredits(), x.getPart(), x.getComponentOf(),
+                        withAttendance.contains(x.getCode()), inTimetable.contains(x.getCode())))
+                .toList();
+    }
+
+    /** Timetable photos give short names; the student can fix a name (and credits) here. */
+    @Transactional
+    public List<AttendanceDtos.SubjectInfo> renameSubject(long userId, String code, String name, Integer credits) {
+        Subject s = subjects.findByUserIdAndCode(userId, code.trim().toUpperCase(Locale.ROOT))
+                .orElseThrow(() -> new CampusMateException(ErrorCode.NOT_FOUND, "No subject " + code + "."));
+        s.update(name.trim(), credits == null ? s.getCredits() : credits, s.getFaculty());
+        return subjectList(userId);
     }
 
     /**

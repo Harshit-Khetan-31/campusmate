@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { autoImport, readPhoto } from '../../api/endpoints'
 import type { ImportResult, PhotoRead } from '../../api/types'
 import { Btn, Panel } from '../../components/ui'
+import { SubjectNotes } from './importParts'
 
 const TYPES: [string, string][] = [
   ['auto', 'Let Mate work it out'],
@@ -147,6 +148,7 @@ export function PhotoImport({ onDone, initialType }: { onDone: () => void; initi
               <p className={`font-hand text-lg ${check.errors.length ? 'text-chalk-red' : 'text-chalk-green'}`}>
                 {check.imported ? `Saved ${check.imported} rows.` : `${check.valid} of ${check.rowsRead} rows look right.`}
               </p>
+              <SubjectNotes notes={check.subjects} />
               {check.errors.slice(0, 6).map((e, k) => (
                 <p key={k} className="text-sm text-chalk-red">Row {e.row - 1}{e.field ? ` (${e.field})` : ''}: {e.message}</p>
               ))}

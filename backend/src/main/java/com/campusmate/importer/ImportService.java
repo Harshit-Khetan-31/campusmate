@@ -52,8 +52,17 @@ public class ImportService {
     public record RowError(int row, String field, String message) {
     }
 
+    /** What a subject text in a file turned into: an existing subject ("CHE" -> Chemistry) or a new one made from it. */
+    public record SubjectNote(String label, String code, String name, boolean isNew) {
+    }
+
+    /** subjects: only for timetable / attendance files, the subject texts that were not simply an existing code. */
     public record ImportResult(String fileName, String type, int rowsRead, int valid, int imported,
-                               List<Map<String, String>> preview, List<RowError> errors) {
+                               List<Map<String, String>> preview, List<RowError> errors, List<SubjectNote> subjects) {
+        public ImportResult(String fileName, String type, int rowsRead, int valid, int imported,
+                            List<Map<String, String>> preview, List<RowError> errors) {
+            this(fileName, type, rowsRead, valid, imported, preview, errors, List.of());
+        }
     }
 
     /** A file or sheet to import, with its type already known. */
@@ -71,11 +80,16 @@ public class ImportService {
     record MarksRow(int semester, String code, int credits, int cieObtained, int cieMax, Integer seeRaw, String grade) { }
     record HolidayRow(LocalDate date, String name) { }
 
-    record Parsed(Source source, List<Object> items, List<Map<String, String>> preview, List<RowError> errors) {
+    record Parsed(Source source, List<Object> items, List<Map<String, String>> preview, List<RowError> errors,
+                  List<SubjectResolver.Created> newSubjects, List<SubjectNote> notes) {
+        Parsed(Source source, List<Object> items, List<Map<String, String>> preview, List<RowError> errors) {
+            this(source, items, preview, errors, List.of(), List.of());
+        }
+
         ImportResult result(int imported) {
             return new ImportResult(source.name(), source.type() == null ? null : source.type().slug(),
                     source.table() == null ? 0 : source.table().rows().size(), items.size(), imported,
-                    preview, errors);
+                    preview, errors, notes);
         }
     }
 
@@ -110,13 +124,13 @@ public class ImportService {
     @Transactional(readOnly = true)
     public ImportResult preview(long userId, String fileName, byte[] bytes, String typeSlug) {
         Source src = single(fileName, bytes, typeSlug);
-        return parse(src, knownCodes(userId)).result(0);
+        return parse(src, knownCodes(userId), resolver(userId)).result(0);
     }
 
     @Transactional
     public ImportResult commit(long userId, String fileName, byte[] bytes, String typeSlug, boolean replace) {
         Source src = single(fileName, bytes, typeSlug);
-        Parsed p = parse(src, knownCodes(userId));
+        Parsed p = parse(src, knownCodes(userId), resolver(userId));
         if (!p.errors().isEmpty()) {
             RowError first = p.errors().get(0);
             throw new CampusMateException(ErrorCode.IMPORT_INVALID, p.errors().size() + " row(s) need fixing, nothing was saved. "
@@ -155,11 +169,12 @@ public class ImportService {
         }
         sources.sort(Comparator.comparingInt(s -> ImportType.ORDER.indexOf(s.type())));
         Set<String> known = knownCodes(userId);
+        SubjectResolver subjectResolver = resolver(userId);
         for (Source s : sources) {
-            Parsed p = parse(s, known);
+            Parsed p = parse(s, known, subjectResolver);
             boolean clean = p.errors().isEmpty();
             if (s.type() == ImportType.SUBJECTS && clean) {
-                p.items().forEach(i -> known.add(((SubjectRow) i).code()));
+                p.items().forEach(i -> { known.add(((SubjectRow) i).code()); subjectResolver.add(((SubjectRow) i).code(), ((SubjectRow) i).name()); });
             }
             results.add(p.result(commit && clean ? save(userId, p, replace) : 0));
         }
@@ -177,15 +192,16 @@ public class ImportService {
         List<Source> sorted = new ArrayList<>(sources);
         sorted.sort(Comparator.comparingInt(s -> ImportType.ORDER.indexOf(s.type())));
         Set<String> known = knownCodes(userId);
+        SubjectResolver subjectResolver = resolver(userId);
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (Source s : sorted) {
-            Parsed p = parse(s, known);
+            Parsed p = parse(s, known, subjectResolver);
             if (!p.errors().isEmpty()) {
                 RowError e = p.errors().get(0);
                 throw new CampusMateException(ErrorCode.IMPORT_INVALID, s.name() + " row " + e.row() + ": " + e.message());
             }
             if (s.type() == ImportType.SUBJECTS) {
-                p.items().forEach(i -> known.add(((SubjectRow) i).code()));
+                p.items().forEach(i -> { known.add(((SubjectRow) i).code()); subjectResolver.add(((SubjectRow) i).code(), ((SubjectRow) i).name()); });
             }
             counts.put(s.type().slug(), save(userId, p, replace));
         }
@@ -247,6 +263,13 @@ public class ImportService {
     }
 
     Parsed parse(Source src, Set<String> knownCodes) {
+        return parse(src, knownCodes, null);
+    }
+
+    /** @param resolver when given, timetable and attendance rows may name any subject (matched or created); null = codes must exist */
+    Parsed parse(Source src, Set<String> knownCodes, SubjectResolver resolver) {
+        int createdBefore = resolver == null ? 0 : resolver.created().size();
+        int notesBefore = resolver == null ? 0 : resolver.notes().size();
         ImportType type = src.type();
         Table table = src.table();
         List<Object> items = new ArrayList<>();
@@ -266,7 +289,7 @@ public class ImportService {
         for (Table.Row row : table.rows()) {
             String[] field = {""};
             try {
-                Object item = parseRow(type, row, knownCodes, today, field);
+                Object item = parseRow(type, row, knownCodes, today, field, resolver);
                 String key = dedupeKey(item);
                 if (key != null && !seen.add(key)) {
                     throw new IllegalArgumentException("duplicate of an earlier row");
@@ -295,10 +318,16 @@ public class ImportService {
                 }
             }
         }
-        return new Parsed(src, items, preview, errors);
+        if (resolver == null) {
+            return new Parsed(src, items, preview, errors);
+        }
+        List<SubjectResolver.Created> made = List.copyOf(resolver.created().subList(createdBefore, resolver.created().size()));
+        List<SubjectNote> notes = resolver.notes().stream().skip(notesBefore)
+                .map(n -> new SubjectNote(n.label(), n.code(), n.name(), n.isNew())).toList();
+        return new Parsed(src, items, preview, errors, made, notes);
     }
 
-    private Object parseRow(ImportType type, Table.Row r, Set<String> known, LocalDate today, String[] field) {
+    private Object parseRow(ImportType type, Table.Row r, Set<String> known, LocalDate today, String[] field, SubjectResolver resolver) {
         return switch (type) {
             case SUBJECTS -> {
                 String code = f(field, "code", () -> Cells.code(r.get("code").isEmpty() ? r.get("subject_code") : r.get("code")));
@@ -321,19 +350,19 @@ public class ImportService {
                     field[0] = "end";
                     throw new IllegalArgumentException("end (" + end + ") must be after start (" + start + ")");
                 }
-                String code = f(field, "subject_code", () -> knownCode(r.get("subject_code"), known));
+                String code = f(field, "subject_code", () -> subjectCode(r.get("subject_code"), known, resolver));
                 String room = f(field, "room", () -> blankToNull(Cells.maxLen(r.get("room"), 40, "room")));
                 Kind kind = f(field, "kind", () -> kind(r.get("kind")));
                 yield new SlotRow(day, start, end, code, room, kind);
             }
             case ATTENDANCE_DAILY -> {
                 LocalDate date = f(field, "date", () -> notFuture(Cells.date(r.get("date")), today));
-                String code = f(field, "subject_code", () -> knownCode(r.get("subject_code"), known));
+                String code = f(field, "subject_code", () -> subjectCode(r.get("subject_code"), known, resolver));
                 RecordStatus status = f(field, "status", () -> status(r.get("status")));
                 yield new DailyRow(date, code, status);
             }
             case ATTENDANCE_SUMMARY -> {
-                String code = f(field, "subject_code", () -> knownCode(r.get("subject_code"), known));
+                String code = f(field, "subject_code", () -> subjectCode(r.get("subject_code"), known, resolver));
                 int attended = f(field, "attended", () -> Cells.integer(r.get("attended"), "attended", 0, 10000));
                 int total = f(field, "total", () -> Cells.integer(r.get("total"), "total", 0, 10000));
                 if (attended > total) {
@@ -415,6 +444,11 @@ public class ImportService {
         };
     }
 
+    /** With a resolver any subject text works (matched to a subject or made new); without one the code must exist. */
+    private static String subjectCode(String v, Set<String> known, SubjectResolver resolver) {
+        return resolver != null ? resolver.resolve(v) : knownCode(v, known);
+    }
+
     private static String knownCode(String v, Set<String> known) {
         String code = Cells.code(v);
         if (!known.contains(code)) {
@@ -480,6 +514,14 @@ public class ImportService {
         return v == null || v.isBlank() ? null : v.trim();
     }
 
+    /** The student's subjects by code and name (codes that only have attendance count too, named by their code). */
+    private SubjectResolver resolver(long userId) {
+        Map<String, String> existing = new LinkedHashMap<>();
+        subjects.findByUserIdOrderByCode(userId).forEach(x -> existing.put(x.getCode(), x.getName()));
+        baselines.findByUserId(userId).forEach(b -> existing.putIfAbsent(b.getSubjectCode(), b.getSubjectCode()));
+        return new SubjectResolver(existing);
+    }
+
     private Set<String> knownCodes(long userId) {
         Set<String> codes = new HashSet<>();
         subjects.findByUserIdOrderByCode(userId).forEach(s -> codes.add(s.getCode()));
@@ -524,6 +566,12 @@ public class ImportService {
 
     private int save(long userId, Parsed p, boolean replace) {
         List<Object> items = p.items();
+        // subjects first seen in a timetable or attendance file are created (credits unknown, 0)
+        for (SubjectResolver.Created c : p.newSubjects()) {
+            if (subjects.findByUserIdAndCode(userId, c.code()).isEmpty()) {
+                subjects.save(new Subject(userId, c.code(), c.name().length() > 120 ? c.name().substring(0, 120) : c.name(), 0, null));
+            }
+        }
         switch (p.source().type()) {
             case SUBJECTS -> {
                 if (replace) {

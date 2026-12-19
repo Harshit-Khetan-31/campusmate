@@ -23,11 +23,14 @@ Dates `YYYY-MM-DD`, times `HH:mm`. All numbers are computed in Java from the sig
 | POST | /import/preview | multipart `file`, `type` | `ImportResult` (nothing saved) |
 | POST | /import/commit | multipart `file`, `type`, `mode` = replace/append | `ImportResult` (422 IMPORT_INVALID if any row is invalid; nothing saved) |
 | POST | /import/auto | multipart `files` (1..10), `mode` = preview/commit, `replace` = true/false (for `grades` and `marks`, replace swaps only the semesters that are in the file; other semesters stay) | `[ImportResult]`: type detected from headers (or sheet name for .xlsx); on commit, every valid file is saved in one transaction and files with errors are skipped |
+| GET | /subjects | – | `[SubjectInfo]` = `{code, name, credits, part|null, componentOf|null, hasAttendance, inTimetable}`: every subject you have, wherever it came from. The attendance form uses the ones with `hasAttendance:false` |
+| PATCH | /subjects/{code} | `{name (1..120), credits? (0..40)}` | `[SubjectInfo]` (rename: timetable photos give short names) |
 | POST | /attendance/quick | `{subjects:[{code?, name, attended, total}]}` (1..20) | `AttendanceSummary` (creates/updates subjects + baseline as of today) |
 | POST | /demo/sample | – | `{imported:{type:count}}`: replaces your data with the sample data. **Guest (demo) accounts only**; real accounts get 403 FORBIDDEN |
 | POST | /import/photo | multipart `image` (JPG/PNG/WebP, up to 5 MB), `type` optional (subjects, timetable, attendance-summary, deadlines, exams, holidays, grades, marks) | `PhotoRead` (nothing saved). 503 AI_UNAVAILABLE when no AI key is set or the AI call fails |
 
-`ImportResult` = `{fileName, type|null, rowsRead, valid, imported, preview:[row maps, first 20], errors:[{row,field,message}]}`.
+`ImportResult` = `{fileName, type|null, rowsRead, valid, imported, preview:[row maps, first 20], errors:[{row,field,message}], subjects:[{label,code,name,isNew}]}`.
+`subjects` (timetable, attendance-summary and attendance-daily files only): what each `subject_code` text turned into when it was not simply an existing code. The text may be a code, a name, initials ("OS") or the start of a name ("CHE"): it is matched to your subject when exactly one fits, otherwise a NEW subject is made from it (name = the text, code made from it) and created when the file is saved. A preview saves nothing. Files can therefore come in any order.
 
 `PhotoRead` = `{type, columns:[string], rows:[{column:value}], notes}`: what the AI read from the photo, in the same columns as
 that type's CSV template. It is a draft: the student checks and edits it, then the app sends it as a CSV file through

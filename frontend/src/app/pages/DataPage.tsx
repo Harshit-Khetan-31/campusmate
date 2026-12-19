@@ -5,7 +5,7 @@ import { deleteMyData, loadSample, setThreshold } from '../../api/endpoints'
 import { useAuth } from '../../auth/useAuth'
 import { RuleSettings } from '../../components/RuleSettings'
 import { Btn, Label, Panel, Title } from '../../components/ui'
-import { DropImport, QuickAdd, TemplateLinks } from './importParts'
+import { DropImport, QuickAdd, SubjectsPanel, TemplateLinks } from './importParts'
 import { PhotoImport } from './PhotoImport'
 
 export default function DataPage() {
@@ -23,7 +23,7 @@ export default function DataPage() {
     mutationFn: deleteMyData,
     onSuccess: () => { qc.invalidateQueries(); setAsking(false); setConfirm(''); setMsg('All your data is deleted. Add it again below whenever you like.') },
   })
-  const refreshed = () => { qc.invalidateQueries(); setMsg('Imported. Your numbers are updated.') }
+  const refreshed = () => { qc.invalidateQueries(); setMsg('Imported. If a timetable added subjects, type their attendance under "Attendance" below.') }
 
   return (
     <div className="grid gap-6">
@@ -47,9 +47,10 @@ export default function DataPage() {
         <div className="mt-2"><TemplateLinks /></div>
       </div>
       <div>
-        <h2 className="mb-3 font-chalk text-2xl font-bold">Quick add or update totals</h2>
+        <h2 className="mb-3 font-chalk text-2xl font-bold">Attendance: quick add or update totals</h2>
         <QuickAdd onDone={refreshed} />
       </div>
+      <SubjectsPanel />
       {user?.demo && (
         <Panel>
           <Label>Sample data</Label>
