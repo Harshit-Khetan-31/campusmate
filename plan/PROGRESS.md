@@ -19,6 +19,7 @@
 - Render is now running the new backend (/import/photo and DELETE /me/data answer 401 live). Still needed: GROQ_API_KEY on Render for photo reading.
 - Hostel network checked from the student's laptop (public IP 123.63.87.133): Vercel, Render, GitHub, Groq, fonts all reachable; the only failure was Render's cold start (first requests 25 s+). Slow-request banner added (532b023). Keep-warm: student to add UptimeRobot on /api/health, or approve a GitHub Actions cron (file left uncommitted in .github/).
 - Local secrets/.env still has the OLD Neon password (ApiFlowIT can't connect locally); Render has the new one.
+- Speed (8440166, 9f4492e): summary reuses loaded rows (5 fewer queries), Today staggers requests, Hikari warm pool, login 'waking' line, GitHub Actions keep-warm every 10 min (first run passed). Live sample numbers re-checked identical. Not measured: cold start before/after (local Docker test blocked by old Neon password in secrets/.env).
 ## Next
 1. No git remote yet: create a private GitHub repo and push feature/demo-build.
 2. T6 deploy per docs/DEPLOY.md: Render Docker backend (Dockerfile verified locally), set FRONTEND_ORIGIN (https, no trailing slash), VITE_API_URL, tighten CSP connect-src.
