@@ -472,6 +472,40 @@ class ApiFlowIT {
         assertThat(plain.path("requiredPercent").asInt()).isEqualTo(75);
     }
 
+    @org.springframework.beans.factory.annotation.Value("${app.frontend-origin}")
+    String frontendOrigin;
+
+    /**
+     * Browsers send an Origin header even through the same-origin /api proxy, so the CORS rules apply to every call the
+     * frontend makes. A method missing from the allowed list is answered with a plain-text 403 (the app then shows
+     * "the server is still starting"). Every method the controllers use must be allowed.
+     */
+    @Test
+    void everyMethodTheFrontendUsesPassesCorsFromTheFrontendOrigin() throws Exception {
+        String a = register();
+        for (String method : new String[]{"GET", "POST", "PUT", "PATCH", "DELETE"}) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options("/gpa/settings")
+                            .header("Origin", frontendOrigin).header("Access-Control-Request-Method", method)
+                            .header("Access-Control-Request-Headers", "authorization,content-type"))
+                    .andExpect(status().isOk());
+        }
+        // a real PUT and PATCH with the Origin header, as a browser sends them
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/gpa/settings")
+                        .header("Authorization", a).header("Origin", frontendOrigin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"totalSemesters\":8,\"plannedCredits\":20}"))
+                .andExpect(status().isOk());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/grading-scheme")
+                        .header("Authorization", a).header("Origin", frontendOrigin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"x\",\"cieMax\":50,\"seeRawMax\":100,\"seeScaledMax\":50,\"minCie\":20,\"minSeeRaw\":35,\"minTotal\":40,"
+                                + "\"rounding\":\"HALF_UP\",\"bands\":[{\"grade\":\"P\",\"minTotal\":40,\"points\":4}]}"))
+                .andExpect(status().isOk());
+        // an origin that is not ours is still refused
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/gpa/settings")
+                        .header("Authorization", a).header("Origin", "https://evil.example").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"totalSemesters\":8}"))
+                .andExpect(status().isForbidden());
+    }
+
     private static JsonNode find(JsonNode subjects, String code) {
         for (JsonNode s : subjects) {
             if (s.path("subjectCode").asText().equals(code)) {
