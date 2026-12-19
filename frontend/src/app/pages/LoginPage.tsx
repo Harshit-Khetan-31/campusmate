@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiFailure, wakeServer } from '../../api/client'
+import { ApiFailure, onWaking, wakeServer } from '../../api/client'
 import { demoLogin, login, register } from '../../api/endpoints'
 import { useAuth } from '../../auth/useAuth'
 import { Btn } from '../../components/ui'
@@ -16,6 +16,8 @@ export default function LoginPage({ register: isRegister = false }: { register?:
   useEffect(wakeServer, [])
   const [focus, setFocus] = useState<'name' | 'email' | 'password' | null>(null)
   const [show, setShow] = useState(false)
+  const [waking, setWaking] = useState(false)
+  useEffect(() => onWaking(setWaking), [])
 
   const submit = useMutation({
     mutationFn: () => (isRegister ? register(name, email, password) : login(email, password)),
@@ -33,7 +35,7 @@ export default function LoginPage({ register: isRegister = false }: { register?:
   })
   const err = submit.error instanceof ApiFailure ? submit.error : null
   const look = focus === 'email' ? email.length / 30 : focus === 'name' ? name.length / 30 : 0.5
-  const line = submit.isPending ? 'Opening your board...'
+  const line = submit.isPending ? (waking ? 'Waking the server. The first login after a break takes a moment, hang on...' : 'Opening your board...')
     : submit.error ? 'Hmm, that did not work. Check the details and try again?'
       : focus === 'password' ? (show ? 'Okay, peeking. Only this once.' : 'Not looking, promise.')
         : focus === 'email' && email ? (email.includes('@') ? 'Looks like a proper email.' : 'Keep going...')

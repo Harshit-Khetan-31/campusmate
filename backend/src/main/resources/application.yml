@@ -12,6 +12,9 @@ spring:
     password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: 5          # Neon free tier: keep connections few
+      minimum-idle: 2               # keep two warm instead of opening five at start-up
+      max-lifetime: 240000          # recycle connections before Neon's idle suspend leaves stale ones
+      keepalive-time: 120000
       connection-timeout: 20000     # Neon may need a few seconds to wake a suspended compute
   jpa:
     open-in-view: false             # no lazy DB access while rendering JSON

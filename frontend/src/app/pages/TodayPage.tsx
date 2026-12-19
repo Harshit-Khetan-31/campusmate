@@ -6,12 +6,14 @@ import { Btn, ErrorBox, Honesty, Label, Loading, MateSays, Panel, StatusTag, fmt
 
 /** Home: Mate's take, then classes to mark, next class, and three facts. Details stay folded. */
 export default function TodayPage() {
+  // The two heavy reads go first on their own; the light ones follow. On the small free server, six at once all slow each other down.
   const brief = useQuery({ queryKey: ['brief'], queryFn: getBrief })
-  const pending = useQuery({ queryKey: ['pending'], queryFn: getPending })
-  const today = useQuery({ queryKey: ['today'], queryFn: getToday })
   const summary = useQuery({ queryKey: ['summary'], queryFn: getSummary })
-  const deadlines = useQuery({ queryKey: ['deadlines', 14], queryFn: () => getDeadlines(14) })
-  const exams = useQuery({ queryKey: ['exams'], queryFn: getExams })
+  const rest = summary.isSuccess
+  const pending = useQuery({ queryKey: ['pending'], queryFn: getPending, enabled: rest })
+  const today = useQuery({ queryKey: ['today'], queryFn: getToday, enabled: rest })
+  const deadlines = useQuery({ queryKey: ['deadlines', 14], queryFn: () => getDeadlines(14), enabled: rest })
+  const exams = useQuery({ queryKey: ['exams'], queryFn: getExams, enabled: rest })
 
   if (brief.isLoading || summary.isLoading) return <Loading what="today" />
   if (summary.error) return <ErrorBox error={summary.error} retry={() => summary.refetch()} />
@@ -33,7 +35,8 @@ export default function TodayPage() {
         {pending.data && pending.data.length > 0 ? <CheckinCard items={pending.data} /> : (
           <Panel>
             <Label>Check-in</Label>
-            <p className="mt-2 font-hand text-xl">All caught up. Every class so far is marked.</p>
+            {pending.data ? <p className="mt-2 font-hand text-xl">All caught up. Every class so far is marked.</p>
+              : <p className="mt-2 animate-pulse font-hand text-xl text-chalk-dim">Checking your classes...</p>}
           </Panel>
         )}
         <Panel>
@@ -47,7 +50,8 @@ export default function TodayPage() {
                 return s ? <p className={`mt-3 font-hand text-lg ${statusText(s.status)}`}>{fmtPct(s.percent)} · {s.canSkip > 0 ? `can bunk ${s.canSkip}` : s.status === 'DANGER' ? `attend next ${s.mustAttend}` : 'no bunks left'}</p> : null
               })()}
             </>
-          ) : <p className="mt-2 font-hand text-xl">No more classes today.</p>}
+          ) : today.data ? <p className="mt-2 font-hand text-xl">No more classes today.</p>
+            : <p className="mt-2 animate-pulse font-hand text-xl text-chalk-dim">Loading...</p>}
         </Panel>
       </div>
 
@@ -68,7 +72,8 @@ export default function TodayPage() {
               <div className="mt-2 font-chalk text-4xl font-bold">{nextDeadline.daysLeft < 0 ? 'Overdue' : nextDeadline.daysLeft === 0 ? 'Today' : `${nextDeadline.daysLeft} days`}</div>
               <p className="mt-1 text-chalk-dim">{nextDeadline.title} · {fmtDate(nextDeadline.due)}</p>
             </>
-          ) : <p className="mt-2 font-hand text-lg">Nothing due in 2 weeks</p>}
+          ) : deadlines.data ? <p className="mt-2 font-hand text-lg">Nothing due in 2 weeks</p>
+            : <p className="mt-2 animate-pulse font-hand text-lg text-chalk-dim">Loading...</p>}
         </Link>
         <Link to="/app/work" className="chalk-panel block p-5 hover:border-chalk-yellow">
           <Label>Next exam</Label>
@@ -77,7 +82,8 @@ export default function TodayPage() {
               <div className="mt-2 font-chalk text-4xl font-bold">{nextExam.daysLeft} days</div>
               <p className="mt-1 text-chalk-dim">{nextExam.name} · {fmtDate(nextExam.date)}{nextExam.room ? ` · ${nextExam.room}` : ''}</p>
             </>
-          ) : <p className="mt-2 font-hand text-lg">No exams added</p>}
+          ) : exams.data ? <p className="mt-2 font-hand text-lg">No exams added</p>
+            : <p className="mt-2 animate-pulse font-hand text-lg text-chalk-dim">Loading...</p>}
         </Link>
       </div>
 

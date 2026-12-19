@@ -60,7 +60,7 @@ public class AttendanceService {
         list.sort(Comparator.comparing(SubjectAttendance::subjectCode));
         AttendanceFigures all = AttendanceMath.evaluate(sumA, sumT, p);
         LocalDate asOf = latest(base, recs);
-        return new AttendanceSummary(asOf, checkins.pending(userId).size(), p,
+        return new AttendanceSummary(asOf, checkins.pending(userId, base, recs, names).size(), p,
                 new Overall(sumA, sumT, all.percent(), all.status()), list);
     }
 

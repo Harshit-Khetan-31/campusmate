@@ -49,16 +49,19 @@ public class CheckinService {
 
     @Transactional(readOnly = true)
     public List<PendingCheckin> pending(long userId) {
+        return pending(userId, baselines.findByUserId(userId), records.findByUserId(userId), names(userId));
+    }
+
+    /** Same as {@link #pending(long)} when the caller has already loaded baselines, records and subject names. */
+    List<PendingCheckin> pending(long userId, List<AttendanceBaseline> base, List<AttendanceRecord> recs, Map<String, String> names) {
         List<AttendanceLedger.Slot> slots = timetable.findByUserIdOrderByWeekdayAscStartTimeAsc(userId).stream()
                 .map(s -> new AttendanceLedger.Slot(s.getWeekday(), s.getStartTime(), s.getEndTime(), s.getSubjectCode()))
                 .toList();
         Set<LocalDate> off = holidays.findByUserId(userId).stream().map(Holiday::getDay).collect(Collectors.toSet());
-        Map<String, String> names = names(userId);
         LocalDate today = LocalDate.now(clock);
         LocalTime now = LocalTime.now(clock);
         return AttendanceLedger.pending(slots, off,
-                        AttendanceService.toBaselines(baselines.findByUserId(userId)),
-                        AttendanceService.toMarks(records.findByUserId(userId)), today, now).stream()
+                        AttendanceService.toBaselines(base), AttendanceService.toMarks(recs), today, now).stream()
                 .map(p -> new PendingCheckin(p.date(), p.start(), p.end(), p.subjectCode(), names.getOrDefault(p.subjectCode(), p.subjectCode())))
                 .toList();
     }
