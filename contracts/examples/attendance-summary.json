@@ -4,10 +4,75 @@
     "asOf": "2026-12-18",
     "pendingCount": 1,
     "thresholdPercent": 75,
-    "overall": { "attended": 152, "total": 192, "percent": 79.2, "status": "WARNING" },
+    "overall": {
+      "attended": 152,
+      "total": 192,
+      "percent": 79.2,
+      "status": "WARNING"
+    },
     "subjects": [
-      { "subjectCode": "CS301", "subjectName": "DBMS", "attended": 31, "total": 40, "percent": 77.5, "status": "WARNING", "canSkip": 1, "mustAttend": 0, "reachable": true },
-      { "subjectCode": "CS302", "subjectName": "Operating Systems", "attended": 27, "total": 40, "percent": 67.5, "status": "DANGER", "canSkip": 0, "mustAttend": 12, "reachable": true }
+      {
+        "subjectCode": "CS301",
+        "subjectName": "DBMS",
+        "attended": 31,
+        "total": 40,
+        "percent": 77.5,
+        "status": "WARNING",
+        "canSkip": 1,
+        "mustAttend": 0,
+        "reachable": true,
+        "zone": "CONDONATION",
+        "canSkipClear": 0,
+        "mustAttendClear": 20,
+        "clearReachable": true,
+        "courseCode": null,
+        "part": null
+      },
+      {
+        "subjectCode": "CS302",
+        "subjectName": "Operating Systems",
+        "attended": 27,
+        "total": 40,
+        "percent": 67.5,
+        "status": "DANGER",
+        "canSkip": 0,
+        "mustAttend": 12,
+        "reachable": true,
+        "zone": "NOT_ELIGIBLE",
+        "canSkipClear": 0,
+        "mustAttendClear": 47,
+        "clearReachable": true,
+        "courseCode": null,
+        "part": null
+      }
+    ],
+    "clearPercent": 85,
+    "integrated": [
+      {
+        "courseCode": "CS304",
+        "courseName": "Computer Networks",
+        "status": "WARNING",
+        "zone": "CONDONATION",
+        "weakestPart": "CS304",
+        "parts": [
+          {
+            "subjectCode": "CS303",
+            "subjectName": "Java Programming",
+            "part": "LAB",
+            "percent": 85.7,
+            "status": "SAFE",
+            "zone": "CLEAR"
+          },
+          {
+            "subjectCode": "CS304",
+            "subjectName": "Computer Networks",
+            "part": "THEORY",
+            "percent": 75.0,
+            "status": "WARNING",
+            "zone": "CONDONATION"
+          }
+        ]
+      }
     ]
   },
   "error": null

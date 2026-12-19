@@ -148,4 +148,50 @@ class AttendanceMathTest {
             }
         }
     }
+    // ------------------------------------------------------------------ college bands: clear (>= 85) / condonation (75 to 84) / not eligible (< 75)
+
+    @Test
+    void zoneBoundariesAt85And75() {
+        // 100 classes held: 85% is the minimum requirement, so exactly 85 is clear; 84 can apply for condonation
+        assertThat(AttendanceMath.zone(86, 100, 75, 85)).isEqualTo(AttendanceZone.CLEAR);
+        assertThat(AttendanceMath.zone(85, 100, 75, 85)).isEqualTo(AttendanceZone.CLEAR);
+        assertThat(AttendanceMath.zone(84, 100, 75, 85)).isEqualTo(AttendanceZone.CONDONATION);
+        assertThat(AttendanceMath.zone(75, 100, 75, 85)).isEqualTo(AttendanceZone.CONDONATION);
+        assertThat(AttendanceMath.zone(74, 100, 75, 85)).isEqualTo(AttendanceZone.NOT_ELIGIBLE);
+        assertThat(AttendanceMath.zone(0, 0, 75, 85)).isEqualTo(AttendanceZone.NO_CLASSES);
+        assertThat(AttendanceMath.zone(40, 40, 75, 85)).isEqualTo(AttendanceZone.CLEAR);
+        // 34 of 40 = 85.0% exactly, 33 of 40 = 82.5%, 30 of 40 = 75.0% exactly, 29 of 40 = 72.5%
+        assertThat(AttendanceMath.zone(34, 40, 75, 85)).isEqualTo(AttendanceZone.CLEAR);
+        assertThat(AttendanceMath.zone(33, 40, 75, 85)).isEqualTo(AttendanceZone.CONDONATION);
+        assertThat(AttendanceMath.zone(30, 40, 75, 85)).isEqualTo(AttendanceZone.CONDONATION);
+        assertThat(AttendanceMath.zone(29, 40, 75, 85)).isEqualTo(AttendanceZone.NOT_ELIGIBLE);
+    }
+
+    @Test
+    void zoneNeedsAClearPercentAboveTheRule() {
+        assertThatThrownBy(() -> AttendanceMath.zone(10, 10, 75, 75)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> AttendanceMath.zone(10, 10, 75, 101)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void bunksAndRecoveryAgainstTheClearLineUseTheOrdinaryFormulas() {
+        // 35 of 40 = 87.5%: missing 1 -> 35/41 = 85.37% (clear), missing 2 -> 35/42 = 83.3% (not clear)
+        assertThat(AttendanceMath.canSkip(35, 40, 85)).isEqualTo(1);
+        // 34 of 40 = exactly 85%: clear, but missing one more gives 34/41 = 82.9%
+        assertThat(AttendanceMath.canSkip(34, 40, 85)).isEqualTo(0);
+        assertThat(AttendanceMath.zone(34, 41, 75, 85)).isEqualTo(AttendanceZone.CONDONATION);
+        // 31 of 40 = 77.5%: 20 in a row gives 51/60 = exactly 85% (clear), 19 gives 50/59 = 84.7%
+        assertThat(AttendanceMath.mustAttend(31, 40, 85)).isEqualTo(new AttendanceMath.Recovery(20, true));
+        assertThat(AttendanceMath.zone(51, 60, 75, 85)).isEqualTo(AttendanceZone.CLEAR);
+        assertThat(AttendanceMath.zone(50, 59, 75, 85)).isEqualTo(AttendanceZone.CONDONATION);
+    }
+
+    @Test
+    void aCourseIsAsGoodAsItsWeakestPart() {
+        assertThat(AttendanceZone.worst(java.util.List.of(AttendanceZone.CLEAR, AttendanceZone.CONDONATION))).isEqualTo(AttendanceZone.CONDONATION);
+        assertThat(AttendanceZone.worst(java.util.List.of(AttendanceZone.CLEAR, AttendanceZone.NOT_ELIGIBLE, AttendanceZone.CONDONATION)))
+                .isEqualTo(AttendanceZone.NOT_ELIGIBLE);
+        assertThat(AttendanceZone.worst(java.util.List.of(AttendanceZone.CLEAR, AttendanceZone.NO_CLASSES))).isEqualTo(AttendanceZone.CLEAR);
+        assertThat(AttendanceZone.worst(java.util.List.of(AttendanceZone.NO_CLASSES))).isEqualTo(AttendanceZone.NO_CLASSES);
+    }
 }

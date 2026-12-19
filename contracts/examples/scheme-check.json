@@ -1,0 +1,21 @@
+{
+  "success": true,
+  "data": {
+    "checked": 6,
+    "matched": 5,
+    "skipped": 6,
+    "custom": true,
+    "mismatches": [
+      {
+        "semester": 2,
+        "subjectCode": "EE201",
+        "cie": 30,
+        "seeRaw": 52,
+        "recorded": "A",
+        "computed": "B",
+        "reason": "Your grade card says A but this scheme gives B."
+      }
+    ]
+  },
+  "error": null
+}

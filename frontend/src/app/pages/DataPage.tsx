@@ -1,19 +1,23 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { deleteMyData, loadSample, setThreshold } from '../../api/endpoints'
 import { useAuth } from '../../auth/useAuth'
+import { RuleSettings } from '../../components/RuleSettings'
 import { Btn, Label, Panel, Title } from '../../components/ui'
 import { DropImport, QuickAdd, TemplateLinks } from './importParts'
 import { PhotoImport } from './PhotoImport'
 
 export default function DataPage() {
   const { user } = useAuth()
+  const [params] = useSearchParams()
   const qc = useQueryClient()
   const [rule, setRule] = useState(user?.thresholdPercent ?? 75)
+  const [clear, setClear] = useState<number | null>(user?.clearPercent ?? null)
   const [msg, setMsg] = useState('')
   const [confirm, setConfirm] = useState('')
   const [asking, setAsking] = useState(false)
-  const saveRule = useMutation({ mutationFn: () => setThreshold(rule), onSuccess: () => { qc.invalidateQueries(); setMsg('Rule saved.') } })
+  const saveRule = useMutation({ mutationFn: () => setThreshold(rule, clear), onSuccess: () => { qc.invalidateQueries(); setMsg('Rule saved.') } })
   const sample = useMutation({ mutationFn: loadSample, onSuccess: () => { qc.invalidateQueries(); setMsg('Sample data loaded.') } })
   const wipe = useMutation({
     mutationFn: deleteMyData,
@@ -27,15 +31,15 @@ export default function DataPage() {
       {msg && <p className="font-hand text-lg text-chalk-green" role="status">{msg}</p>}
       <Panel>
         <Label>Attendance rule</Label>
-        <div className="mt-3 flex flex-wrap items-center gap-4">
-          <input aria-label="Attendance rule percent" type="range" min={50} max={100} value={rule} onChange={(e) => setRule(Number(e.target.value))} className="h-2 w-60 max-w-full accent-[#F1C84B]" />
-          <span className="font-chalk text-3xl font-bold">{rule}%</span>
-          <Btn onClick={() => saveRule.mutate()} disabled={saveRule.isPending || rule === user?.thresholdPercent}>Save rule</Btn>
+        <div className="mt-3">
+          <RuleSettings rule={rule} clear={clear} onChange={(r, c) => { setRule(r); setClear(c) }} />
+          <Btn className="mt-3" onClick={() => saveRule.mutate()}
+            disabled={saveRule.isPending || (clear !== null && clear <= rule) || (rule === user?.thresholdPercent && clear === (user?.clearPercent ?? null))}>Save rule</Btn>
         </div>
       </Panel>
       <div>
         <h2 className="mb-3 font-chalk text-2xl font-bold">Snap a photo</h2>
-        <PhotoImport onDone={refreshed} />
+        <PhotoImport onDone={refreshed} initialType={params.get('photo') ?? undefined} />
       </div>
       <div>
         <h2 className="mb-3 font-chalk text-2xl font-bold">Drop files</h2>

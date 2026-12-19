@@ -2,6 +2,7 @@ package com.campusmate.attendance;
 
 import com.campusmate.attendance.AttendanceDtos.AttendanceSummary;
 import com.campusmate.attendance.AttendanceDtos.CheckinRequest;
+import com.campusmate.attendance.AttendanceDtos.ComponentRequest;
 import com.campusmate.attendance.AttendanceDtos.CheckinResult;
 import com.campusmate.attendance.AttendanceDtos.PendingCheckin;
 import com.campusmate.attendance.AttendanceDtos.QuickRequest;
@@ -15,6 +16,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -41,6 +43,12 @@ public class AttendanceController {
     @PostMapping("/attendance/what-if")
     public ApiResponse<WhatIfResult> whatIf(@Valid @RequestBody WhatIfRequest r) {
         return ApiResponse.ok(attendance.whatIf(CurrentUser.id(), r.subjectCode(), r.attendNext(), r.missNext()));
+    }
+
+    /** Links a subject as the theory/lab part of another subject (integrated course), or unlinks it. */
+    @PatchMapping("/subjects/{code}/component")
+    public ApiResponse<AttendanceSummary> component(@PathVariable String code, @Valid @RequestBody ComponentRequest r) {
+        return ApiResponse.ok(attendance.setComponent(CurrentUser.id(), code, r.componentOf(), r.part()));
     }
 
     @PostMapping("/attendance/quick")

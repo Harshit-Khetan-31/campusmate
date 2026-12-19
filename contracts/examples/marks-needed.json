@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "data": {
+    "subjectCode": "CS301",
+    "subjectName": "DBMS",
+    "semester": 3,
+    "grade": "A+",
+    "status": "NEEDED",
+    "seeNeeded": 75,
+    "seeMax": 100,
+    "cie": 42,
+    "cieMax": 50,
+    "ladder": [
+      {
+        "grade": "O",
+        "status": "NEEDED",
+        "seeNeeded": 95
+      },
+      {
+        "grade": "A+",
+        "status": "NEEDED",
+        "seeNeeded": 75
+      }
+    ],
+    "schemeConfirmed": false
+  },
+  "error": null
+}

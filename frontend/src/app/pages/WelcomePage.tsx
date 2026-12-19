@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { loadSample, setThreshold } from '../../api/endpoints'
 import { useAuth } from '../../auth/useAuth'
+import { RuleSettings } from '../../components/RuleSettings'
 import { Btn, MateSays, Panel } from '../../components/ui'
 import { DropImport, QuickAdd, TemplateLinks } from './importParts'
 import { PhotoImport } from './PhotoImport'
@@ -14,9 +15,10 @@ export default function WelcomePage() {
   const navigate = useNavigate()
   const [step, setStep] = useState(0)
   const [rule, setRule] = useState(user?.thresholdPercent ?? 75)
+  const [clear, setClear] = useState<number | null>(user?.clearPercent ?? null)
   const [way, setWay] = useState<'quick' | 'files' | 'photo' | null>(null)
 
-  const saveRule = useMutation({ mutationFn: () => setThreshold(rule), onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); setStep(1) } })
+  const saveRule = useMutation({ mutationFn: () => setThreshold(rule, clear), onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); setStep(1) } })
   const sample = useMutation({ mutationFn: loadSample, onSuccess: () => done() })
   const done = () => { qc.invalidateQueries(); setStep(2) }
   const first = user?.name.split(' ')[0] ?? 'there'
@@ -31,15 +33,11 @@ export default function WelcomePage() {
         <div className="grid gap-8">
           <MateSays mood="chill">Hey {first}! What's your college's attendance rule?</MateSays>
           <Panel>
-            <label htmlFor="rule" className="font-hand text-lg">Minimum attendance per subject</label>
-            <div className="mt-3 flex items-center gap-5">
-              <input id="rule" type="range" min={50} max={100} value={rule} onChange={(e) => setRule(Number(e.target.value))}
-                className="h-2 flex-1 accent-[#F1C84B]" />
-              <span className="chalk-rough w-24 text-right font-chalk text-5xl font-bold">{rule}%</span>
-            </div>
-            <p className="mt-2 text-sm text-chalk-dim">Most colleges use 75%. You can change this later in Your data.</p>
+            <div className="font-hand text-lg">Minimum attendance per subject</div>
+            <div className="mt-3"><RuleSettings rule={rule} clear={clear} onChange={(r, c) => { setRule(r); setClear(c) }} /></div>
+            <p className="mt-2 text-sm text-chalk-dim">Most colleges use 75%. Some also have a higher minimum, where the band between needs condonation. You can change this later in Your data.</p>
           </Panel>
-          <Btn variant="main" className="justify-self-start" onClick={() => saveRule.mutate()} disabled={saveRule.isPending}>Next</Btn>
+          <Btn variant="main" className="justify-self-start" onClick={() => saveRule.mutate()} disabled={saveRule.isPending || (clear !== null && clear <= rule)}>Next</Btn>
         </div>
       )}
 

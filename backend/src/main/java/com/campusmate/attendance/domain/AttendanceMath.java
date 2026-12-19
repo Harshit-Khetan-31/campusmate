@@ -79,6 +79,32 @@ public final class AttendanceMath {
         return new Recovery((int) Math.ceilDiv(deficit, 100L - requiredPercent), true);
     }
 
+    // ------------------------------------------------------------------ the college's bands (clear / condonation / not eligible)
+
+    /**
+     * Band for these counts. Clear = at least {@code clearPercent} ({@code 100a >= clear*t}, the college's minimum requirement);
+     * below it but at least {@code floorPercent} can apply for condonation; below the floor is not eligible.
+     * Bunks and recovery against the clear line are the ordinary {@link #canSkip} and {@link #mustAttend} with p = clearPercent.
+     */
+    public static AttendanceZone zone(int attended, int total, int floorPercent, int clearPercent) {
+        validate(attended, total, floorPercent);
+        validateClear(floorPercent, clearPercent);
+        if (total == 0) {
+            return AttendanceZone.NO_CLASSES;
+        }
+        long a100 = 100L * attended;
+        if (a100 >= (long) clearPercent * total) {
+            return AttendanceZone.CLEAR;
+        }
+        return a100 >= (long) floorPercent * total ? AttendanceZone.CONDONATION : AttendanceZone.NOT_ELIGIBLE;
+    }
+
+    static void validateClear(int floorPercent, int clearPercent) {
+        if (clearPercent <= floorPercent || clearPercent > 100) {
+            throw new IllegalArgumentException("clear percent must be above the rule and at most 100");
+        }
+    }
+
     /** Figures after attending {@code attendNext} more classes and missing {@code missNext} more. */
     public static AttendanceFigures whatIf(int attended, int total, int attendNext, int missNext, int requiredPercent) {
         if (attendNext < 0 || missNext < 0) {

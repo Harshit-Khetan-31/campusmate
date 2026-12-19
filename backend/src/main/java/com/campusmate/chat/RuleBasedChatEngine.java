@@ -14,6 +14,7 @@ import com.campusmate.common.CampusMateException;
 import com.campusmate.deadline.DeadlineService.DeadlineDto;
 import com.campusmate.exam.ExamService.ExamDto;
 import com.campusmate.gpa.GpaService;
+import com.campusmate.gpa.MarksService;
 import com.campusmate.gpa.domain.GpaMath.TargetResult;
 import com.campusmate.planner.domain.SkipPlanner.Decision;
 import com.campusmate.planner.domain.SkipPlanner.PlannerResult;
@@ -65,6 +66,10 @@ public class RuleBasedChatEngine implements ChatEngine {
     public ChatReply reply(long userId, String message) {
         String m = " " + message.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9.%' ]", " ").replaceAll("\\s+", " ") + " ";
         try {
+            Optional<ChatReply> marks = marksQuestion(userId, message);
+            if (marks.isPresent()) {
+                return marks.get();
+            }
             return route(userId, m);
         } catch (CampusMateException e) {
             return reply(e.getMessage(), Mood.NEUTRAL, List.of(), List.of("how's my attendance?", "help"), List.of());
@@ -239,7 +244,25 @@ public class RuleBasedChatEngine implements ChatEngine {
         List<String> chips = x.canSkip() > 0
                 ? List.of("I'm bunking " + shortName(x) + " today", "what if I miss 2 " + shortName(x), "plan my days off")
                 : List.of("what if I attend 5 " + shortName(x), "how's my attendance?");
-        return reply(text, mood, List.of("safe_to_skip"), chips, List.of());
+        return reply(text + zoneNote(s, x), mood, List.of("safe_to_skip"), chips, List.of());
+    }
+
+    /** The college's bands, when the student has them: what "clear" (85% or more) needs, and what the middle band means. */
+    private static String zoneNote(AttendanceSummary s, SubjectAttendance x) {
+        if (x.zone() == null || s.clearPercent() == null) {
+            return "";
+        }
+        int rule = s.thresholdPercent();
+        int clear = s.clearPercent();
+        return switch (x.zone()) {
+            case CLEAR -> x.canSkipClear() < x.canSkip()
+                    ? " To stay clear (" + clear + "% or more) you can bunk " + x.canSkipClear() + ". Below " + clear + "% (down to " + rule + "%) you would need the HOD to condone it."
+                    : "";
+            case CONDONATION -> " Note: that is below " + clear + "% (and at least " + rule + "%), so you would need the HOD's condonation."
+                    + (x.clearReachable() ? " Attend the next " + x.mustAttendClear() + " to be clear (" + clear + "% or more)." : "");
+            case NOT_ELIGIBLE -> " That is below " + rule + "%, which means not eligible in this course.";
+            case NO_CLASSES -> "";
+        };
     }
 
     private ChatReply skipOverview(AttendanceSummary s) {
@@ -351,6 +374,127 @@ public class RuleBasedChatEngine implements ChatEngine {
                 e.daysLeft() <= 7 ? Mood.NUDGE : Mood.NEUTRAL, List.of("upcoming_exams"), List.of("what's pending?"), List.of());
     }
 
+    // ---------------------------------------------------------------- marks needed
+
+    /** "for an a+", "for o", "get b+": a grade the student asks about (a bare "a" counts only at the end of the sentence). */
+    private static final Pattern GRADE_WORD = Pattern.compile(
+            "\\b(?:for|get|score|want|reach|aim|grade|of)\\s+(?:an?\\s+)?(a\\+|b\\+|o|a|b|c|p)(?=\\s*(?:grade\\b|[?.!,]|$))");
+
+    /**
+     * Questions about exam marks ("how much do I need in DBMS for an A+", "what marks for 8.5 CGPA"). Handled before the
+     * normal routing because the "+" of A+ is lost when the message is cleaned. Returns empty for everything else.
+     */
+    private Optional<ChatReply> marksQuestion(long userId, String message) {
+        String raw = " " + message.toLowerCase(Locale.ROOT).trim() + " ";
+        boolean asksMarks = raw.contains(" marks") || raw.contains(" need ") || raw.contains("how much") || raw.contains(" score ");
+        if (!asksMarks) {
+            return Optional.empty();
+        }
+        Matcher grade = GRADE_WORD.matcher(raw.trim());
+        boolean gradeAsked = grade.find();
+        BigDecimal target = null;
+        Matcher num = NUMBER.matcher(raw);
+        while (num.find()) {
+            BigDecimal v = new BigDecimal(num.group(1));
+            if (v.compareTo(BigDecimal.ZERO) > 0 && v.compareTo(BigDecimal.TEN) <= 0) {
+                target = v;
+            }
+        }
+        boolean planAsked = target != null && (raw.contains("cgpa") || raw.contains("sgpa") || raw.contains("target")
+                || raw.contains("gpa")) && raw.contains("marks");
+        if (!gradeAsked && !planAsked) {
+            return Optional.empty();
+        }
+        if (planAsked && !gradeAsked) {
+            boolean sgpa = raw.contains("sgpa");
+            MarksService.MarksPlanDto p = tools.marksPlan(userId, sgpa ? null : target, sgpa ? target : null);
+            return Optional.of(marksPlanReply(p, target, sgpa));
+        }
+        String code = findMarksSubject(userId, raw);
+        if (code == null) {
+            return Optional.of(reply("Which subject? Ask like: how much do I need in DBMS for an A+.", Mood.NEUTRAL,
+                    List.of(), List.of("marks for 8.5 CGPA"), List.of()));
+        }
+        String g = grade.group(1).toUpperCase(Locale.ROOT);
+        MarksService.NeededDto n = tools.marksNeeded(userId, code, g);
+        return Optional.of(marksNeededReply(n));
+    }
+
+    private String findMarksSubject(long userId, String raw) {
+        MarksService.MarksDto d = tools.marks(userId);
+        if (d != null && d.latestSemester() != null) {
+            for (MarksService.MarksSemesterDto s : d.semesters()) {
+                if (s.sem() != d.latestSemester()) {
+                    continue;
+                }
+                for (MarksService.MarkDto mk : s.subjects()) {
+                    if (raw.contains(mk.code().toLowerCase(Locale.ROOT))
+                            || (mk.name() != null && raw.contains(mk.name().toLowerCase(Locale.ROOT)))) {
+                        return mk.code();
+                    }
+                }
+            }
+        }
+        AttendanceSummary summary = tools.attendanceSummary(userId);
+        if (summary == null) {
+            return null;
+        }
+        return SubjectMatcher.match(raw.replaceAll("[^a-z0-9 ]", " "), summary.subjects()).map(SubjectAttendance::subjectCode).orElse(null);
+    }
+
+    private ChatReply marksNeededReply(MarksService.NeededDto n) {
+        String who = n.subjectName() != null ? n.subjectName() : n.subjectCode();
+        String internals = "your internals are " + n.cie() + "/" + n.cieMax();
+        String text;
+        Mood mood = Mood.NEUTRAL;
+        switch (n.status()) {
+            case "ALREADY_SAFE" -> text = "In " + who + " " + internals + ", so " + n.grade() + " or better is already yours.";
+            case "NEEDED" -> {
+                text = "For " + n.grade() + " in " + who + " you need " + n.seeNeeded() + " out of " + n.seeMax()
+                        + " in the end-sem exam (" + internals + ").";
+                mood = Mood.MOTIVATE;
+            }
+            default -> {
+                String best = n.ladder().stream().filter(s -> !"NOT_REACHABLE".equals(s.status())).map(MarksService.LadderDto::grade)
+                        .findFirst().orElse(null);
+                text = "Straight talk: " + n.grade() + " in " + who + " is out of reach with " + internals + "."
+                        + (best == null ? " Even passing is not possible with these internals." : " The best you can still get is " + best + ".");
+                mood = Mood.HONEST;
+            }
+        }
+        return reply(text + schemeNote(n.schemeConfirmed()), mood, List.of("marks_needed"), List.of("marks for 8.5 CGPA"), List.of());
+    }
+
+    private ChatReply marksPlanReply(MarksService.MarksPlanDto p, BigDecimal target, boolean sgpa) {
+        String what = target + (sgpa ? " SGPA" : " CGPA");
+        String text;
+        Mood mood = Mood.NEUTRAL;
+        switch (p.status()) {
+            case "NOTHING_TO_PLAN" -> text = "I don't see any credit courses in your marks for semester " + p.semester() + ".";
+            case "NOT_REACHABLE" -> {
+                text = "Straight talk: " + what + " is out of reach this semester. With the best grades your SGPA tops out at "
+                        + p.maxSgpa() + (p.maxCgpa() == null ? "" : " and your CGPA at " + p.maxCgpa()) + ".";
+                mood = Mood.HONEST;
+            }
+            case "SECURED" -> text = "Passing every subject already keeps you at or above " + what + " this semester.";
+            default -> {
+                String subs = p.subjects().stream().filter(s -> !s.passFailOnly() && s.grade() != null && !s.finalResult())
+                        .limit(7).map(s -> (s.name() != null ? s.name() : s.code()) + " " + s.grade()
+                                + ("NEEDED".equals(s.status()) ? " (" + s.seeNeeded() + "/" + p.seeMax() + ")" : ""))
+                        .collect(Collectors.joining(", "));
+                text = "For " + what + " you need " + p.requiredSgpa() + " SGPA this semester. The cheapest way: " + subs
+                        + (p.avgSeePercent() == null ? "." : ", about " + p.avgSeePercent() + "% in the exams on average.");
+                mood = Mood.MOTIVATE;
+            }
+        }
+        return reply(text + schemeNote(p.schemeConfirmed()), mood, List.of("marks_plan"), List.of("what's my CGPA?"), List.of());
+    }
+
+    private static String schemeNote(boolean confirmed) {
+        return confirmed ? " This is an estimate from your grading scheme."
+                : " This is an estimate: I'm using the typical 50 + 50 grading scheme until you save yours on the GPA page.";
+    }
+
     private ChatReply gpa(long userId, String m) {
         Matcher num = NUMBER.matcher(m);
         BigDecimal target = null;
@@ -378,7 +522,8 @@ public class RuleBasedChatEngine implements ChatEngine {
                     : "Straight talk: " + target + " CGPA needs " + t.requiredSgpa() + " SGPA next sem, which is above 10. Aim for it over two sems instead.";
             return reply(text, t.reachable() ? Mood.MOTIVATE : Mood.HONEST, List.of("gpa", "gpa_target"), List.of("what's my CGPA?"), List.of());
         }
-        String last = g.semesters().isEmpty() ? "" : " Last sem SGPA: " + g.semesters().get(g.semesters().size() - 1).sgpa() + ".";
+        String last = g.semesters().stream().filter(x -> x.sgpa() != null).reduce((a, b) -> b)
+                .map(x -> " Last sem SGPA: " + x.sgpa() + ".").orElse("");
         return reply("Your CGPA is " + g.cgpa() + " over " + g.totalCredits() + " credits." + last,
                 Mood.NEUTRAL, List.of("gpa"), List.of("what SGPA for 8.5?"), List.of());
     }

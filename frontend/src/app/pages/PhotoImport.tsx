@@ -13,6 +13,7 @@ const TYPES: [string, string][] = [
   ['exams', 'Exam schedule'],
   ['holidays', 'Holiday list'],
   ['grades', 'Grade card'],
+  ['marks', 'Internal marks (CIE) sheet'],
 ]
 const LABEL: Record<string, string> = Object.fromEntries(TYPES)
 
@@ -41,8 +42,8 @@ const toCsv = (cols: string[], rows: Record<string, string>[]) =>
  * Path 3: a photo of the timetable / attendance report. The AI only reads it into a draft table; the student checks
  * and edits every cell, then the rows go through the normal import as a CSV file, so Java validates them like any upload.
  */
-export function PhotoImport({ onDone }: { onDone: () => void }) {
-  const [type, setType] = useState('auto')
+export function PhotoImport({ onDone, initialType }: { onDone: () => void; initialType?: string }) {
+  const [type, setType] = useState(initialType && LABEL[initialType] ? initialType : 'auto')
   const [thumb, setThumb] = useState<string | null>(null)
   const [read, setRead] = useState<PhotoRead | null>(null)
   const [rows, setRows] = useState<Record<string, string>[]>([])
@@ -90,7 +91,7 @@ export function PhotoImport({ onDone }: { onDone: () => void }) {
       <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { take(e.target.files); e.target.value = '' }} />
       <input ref={gallery} type="file" accept="image/jpeg,image/png,image/webp,image/*" className="sr-only" onChange={(e) => { take(e.target.files); e.target.value = '' }} />
       <p className="mt-3 text-sm text-chalk-dim">
-        Timetable, attendance report from the portal, assignment list or grade card. A straight, well-lit photo reads best.
+        Timetable, attendance report from the portal, assignment list, grade card or internal marks sheet. A straight, well-lit photo reads best.
         The photo is sent to the AI to read and is not stored. Crop out your roll number if you like.
       </p>
 
@@ -136,7 +137,9 @@ export function PhotoImport({ onDone }: { onDone: () => void }) {
             <Btn onClick={() => { setRows((rs) => [...rs, Object.fromEntries(read.columns.map((c) => [c, '']))]); setCheck(null) }}>Add a row</Btn>
             <label className="flex min-h-11 items-center gap-2 text-sm text-chalk-dim">
               <input type="checkbox" checked={append} onChange={(e) => { setAppend(e.target.checked); setCheck(null) }} className="h-5 w-5 accent-[#F1C84B]" />
-              Add to my existing {LABEL[read.type]?.toLowerCase() ?? read.type} instead of replacing it
+              {read.type === 'grades' || read.type === 'marks'
+                ? `Only add or update these rows. Leave this off to replace just the semesters in this photo: your other semesters stay.`
+                : `Add to my existing ${LABEL[read.type]?.toLowerCase() ?? read.type} instead of replacing it`}
             </label>
           </div>
           {check && (

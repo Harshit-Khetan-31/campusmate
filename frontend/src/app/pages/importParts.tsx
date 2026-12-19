@@ -68,7 +68,7 @@ export function DropImport({ onDone }: { onDone: () => void }) {
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files) }}
         className={`grid min-h-40 cursor-pointer place-items-center rounded-sm border-2 border-dashed p-6 text-center font-hand text-xl ${over ? 'border-chalk-yellow text-chalk-yellow' : 'border-chalk/40'}`}>
-        <span>Drop CSV or Excel files here, or tap to choose<br /><span className="text-base text-chalk-dim">timetable, attendance, subjects, deadlines, exams, grades, holidays</span></span>
+        <span>Drop CSV or Excel files here, or tap to choose<br /><span className="text-base text-chalk-dim">timetable, attendance, subjects, deadlines, exams, grades, marks, holidays</span></span>
         <input type="file" multiple accept=".csv,.xlsx" className="sr-only" onChange={(e) => take(e.target.files)} />
       </label>
       {preview.isPending && <p className="mt-4 font-hand text-chalk-dim">Reading your files...</p>}
@@ -104,7 +104,7 @@ export function DropImport({ onDone }: { onDone: () => void }) {
   )
 }
 
-const TEMPLATES = ['subjects', 'timetable', 'attendance-summary', 'attendance-daily', 'deadlines', 'exams', 'grades', 'holidays']
+const TEMPLATES = ['subjects', 'timetable', 'attendance-summary', 'attendance-daily', 'deadlines', 'exams', 'grades', 'marks', 'holidays']
 
 export function TemplateLinks() {
   return (

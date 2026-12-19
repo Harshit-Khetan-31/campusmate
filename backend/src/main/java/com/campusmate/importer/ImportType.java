@@ -5,10 +5,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-/** The eight file types from docs/DATA-FORMAT.md, with their columns and a template example row. */
+/** The nine file types from docs/DATA-FORMAT.md, with their columns and a template example row. */
 public enum ImportType {
-    SUBJECTS("subjects", List.of("code", "name"), List.of("credits", "faculty"),
-            "code,name,credits,faculty", "CS301,DBMS,4,Prof. Rao"),
+    SUBJECTS("subjects", List.of("code", "name"), List.of("credits", "faculty", "component_of", "part"),
+            "code,name,credits,faculty,component_of,part", "CS301,DBMS,4,Prof. Rao,,"),
     TIMETABLE("timetable", List.of("weekday", "start", "end", "subject_code"), List.of("room", "kind"),
             "weekday,start,end,subject_code,room,kind", "MONDAY,09:00,10:00,CS301,R204,LECTURE"),
     ATTENDANCE_DAILY("attendance-daily", List.of("date", "subject_code", "status"), List.of(),
@@ -22,11 +22,13 @@ public enum ImportType {
     GRADES("grades", List.of("semester", "subject_code", "credits", "grade"), List.of(),
             "semester,subject_code,credits,grade", "1,MA101,4,A"),
     HOLIDAYS("holidays", List.of("date", "name"), List.of(),
-            "date,name", "2026-12-25,Christmas");
+            "date,name", "2026-12-25,Christmas"),
+    MARKS("marks", List.of("semester", "subject_code", "credits", "cie_obtained", "cie_max"), List.of("see_raw", "grade"),
+            "semester,subject_code,credits,cie_obtained,cie_max,see_raw,grade", "3,CS301,4,42,50,,");
 
     /** Import order when several files arrive at once: subjects first, so other files can refer to them. */
     public static final List<ImportType> ORDER = List.of(SUBJECTS, TIMETABLE, ATTENDANCE_SUMMARY, ATTENDANCE_DAILY,
-            HOLIDAYS, DEADLINES, EXAMS, GRADES);
+            HOLIDAYS, DEADLINES, EXAMS, GRADES, MARKS);
 
     private final String slug;
     private final List<String> required;

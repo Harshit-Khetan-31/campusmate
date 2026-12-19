@@ -35,6 +35,7 @@ public class SampleDataService {
             "deadlines.csv", ImportType.DEADLINES,
             "exams.csv", ImportType.EXAMS,
             "grades.csv", ImportType.GRADES,
+            "marks.csv", ImportType.MARKS,
             "holidays.csv", ImportType.HOLIDAYS);
 
     private final ImportService imports;

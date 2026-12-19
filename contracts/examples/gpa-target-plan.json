@@ -1,0 +1,29 @@
+{
+  "success": true,
+  "data": {
+    "status": "REACHABLE",
+    "targetCgpa": 8.5,
+    "currentCgpa": 8.14,
+    "requiredSgpa": 8.63,
+    "maxCgpa": 9.53,
+    "minPassCgpa": 5.03,
+    "remainingCredits": 66,
+    "plannedCredits": 11,
+    "totalSemesters": 8,
+    "semesters": [
+      {
+        "sem": 3,
+        "credits": 11,
+        "requiredSgpa": 8.63,
+        "projectedCgpa": 8.3
+      }
+    ],
+    "nextSem": {
+      "sem": 3,
+      "credits": 11,
+      "requiredSgpa": 9.23,
+      "reachable": true
+    }
+  },
+  "error": null
+}

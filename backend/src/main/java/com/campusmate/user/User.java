@@ -28,6 +28,15 @@ public class User {
     @Column(name = "threshold_percent", nullable = false)
     private int thresholdPercent = 75;
 
+    @Column(name = "clear_percent")
+    private Integer clearPercent;
+
+    @Column(name = "total_semesters", nullable = false)
+    private int totalSemesters = 8;
+
+    @Column(name = "planned_credits")
+    private Integer plannedCredits;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
 
@@ -46,5 +55,15 @@ public class User {
     public String getPasswordHash() { return passwordHash; }
     public int getThresholdPercent() { return thresholdPercent; }
     public void setThresholdPercent(int thresholdPercent) { this.thresholdPercent = thresholdPercent; }
+    public Integer getClearPercent() { return clearPercent; }
+    public void setClearPercent(Integer clearPercent) { this.clearPercent = clearPercent; }
+    public int getTotalSemesters() { return totalSemesters; }
+    public Integer getPlannedCredits() { return plannedCredits; }
+
+    public void setPlanning(int totalSemesters, Integer plannedCredits) {
+        this.totalSemesters = totalSemesters;
+        this.plannedCredits = plannedCredits;
+    }
+
     public boolean isDemo() { return email.endsWith("@demo.campusmate.local"); }
 }

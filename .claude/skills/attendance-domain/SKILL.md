@@ -36,6 +36,16 @@ Input: timetable (weekday → classes), holidays, date range [from, to], p.
 4. Output: full days off, remaining per-subject budget, and per-class decisions `SKIP_OK` / `ATTEND` with a reason string.
 Always label as a plan based on imported data, assuming all other classes are attended.
 
+## The student's college rules (BMSCE, from the student's portal page)
+- Attendance, per course: 85% is the minimum requirement (clear); from 75% up to 85% the student can apply for condonation by the HOD
+  (application via the proctor); below 75% is not acceptable (not eligible in that course).
+  Built: the student sets the rule (75) and optionally a clear percent (85). Zone = CLEAR if 100a >= clear*t (exactly 85.0% is clear),
+  CONDONATION if 100a >= rule*t, else NOT_ELIGIBLE. Bunks and recovery against the clear line are the ordinary canSkip / mustAttend with p = clear.
+  The bunk planner defaults to keeping every subject at the clear percent; the student can plan against the rule only.
+- Internals: at least 40% of the CIE in each course to be allowed to write the SEE (below that: not eligible). With CIE out of 50 this is 20, which is the default `minCie`.
+- Integrated courses (theory + lab): attendance and internals must each be met in every component separately. Built: each part is its own subject (own baseline and
+  records) linked with `component_of` + `part`; the course shows the weakest part's zone. Internals are still one marks row per subject.
+
 ## GPA
 - SGPA = Σ(credit × gradePoint) / Σ credits (subjects with credits > 0). Grade points from a configurable table
   (default 10-point: O=10, A+=9, A=8, B+=7, B=6, C=5, P=4, F=0).
@@ -44,6 +54,18 @@ Always label as a plan based on imported data, assuming all other classes are at
   no grade points, never in SGPA/CGPA. A semester with only PP/NP rows has no SGPA.
 - Target: required SGPA next sem = (target × (C_done + C_next) − CGPA × C_done) / C_next; if > 10 say "not reachable this sem".
 GPA uses BigDecimal (scale 2, HALF_UP) because it's a weighted average, not a count.
+- A *required* SGPA or points figure is rounded UP (a rounded-down number would not be enough). Target maths uses the exact
+  grade points so far, never the rounded CGPA.
+- Rest of the degree: required average SGPA = (T x (Cdone + Crem) - pointsDone) / Crem; also best case (all O) and lowest-pass case.
+
+## Marks needed (CIE + SEE)
+- Grade = f(CIE, SEE) from the student's own grading scheme: total = CIE + SEE scaled (rounding NONE/UP/HALF_UP/DOWN; NONE
+  compares exactly in units of 1/seeRawMax). Missing the CIE, SEE or total minimum is F whatever the total.
+- SEE needed for a grade = smallest integer 0..seeRawMax whose resulting grade reaches it (scan, so any rule is honoured).
+- Semester plan: one passing grade per subject, minimum total SEE marks, tie = lowest single requirement (exact DP,
+  cross-checked against brute force). 0-credit courses and finished subjects are not planned. Internals below the minimum = cannot pass (F).
+- The scheme starts as the typical 50 + 50 one and is only "confirmed" once the student saves their own. Past subjects with
+  exam marks + grade replay through it (`/grading-scheme/check`): all must match before the numbers are trusted.
 
 ## Edge cases that must have tests
 0/0 · exactly p% · 1 below p% · 100% · p=100 · attended > total (reject at import) · negative numbers (reject) ·

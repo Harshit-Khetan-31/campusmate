@@ -21,7 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class MeController {
 
-    public record SettingsRequest(@Min(50) @Max(100) int thresholdPercent) {
+    /** clearPercent: leave out (null) when your college has no condonation band. */
+    public record SettingsRequest(@Min(50) @Max(100) int thresholdPercent, @Min(51) @Max(100) Integer clearPercent) {
     }
 
     private final UserService users;
@@ -41,7 +42,7 @@ public class MeController {
 
     @PatchMapping("/me/settings")
     public ApiResponse<UserDto> settings(@Valid @RequestBody SettingsRequest r) {
-        return ApiResponse.ok(users.setThreshold(CurrentUser.id(), r.thresholdPercent()));
+        return ApiResponse.ok(users.setRule(CurrentUser.id(), r.thresholdPercent(), r.clearPercent()));
     }
 
     /** Replaces a guest account's data with the sample data. Real accounts never get it, so their data is safe. */

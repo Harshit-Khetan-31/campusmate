@@ -1,0 +1,64 @@
+{
+  "success": true,
+  "data": {
+    "status": "PLAN",
+    "semester": 3,
+    "requiredSgpa": 8.36,
+    "plannedSgpa": 9.0,
+    "projectedCgpa": 9.01,
+    "maxSgpa": 9.35,
+    "maxCgpa": 9.45,
+    "credits": 17,
+    "seeMax": 100,
+    "totalSee": 404,
+    "avgSeePercent": 79.4,
+    "subjects": [
+      {
+        "code": "CS301",
+        "name": "DBMS",
+        "credits": 4,
+        "cie": 42,
+        "cieMax": 50,
+        "grade": "A+",
+        "points": 9,
+        "status": "NEEDED",
+        "seeNeeded": 75,
+        "chosen": false,
+        "finalResult": false,
+        "passFailOnly": false,
+        "cannotPass": false,
+        "ladder": [
+          {
+            "grade": "O",
+            "status": "NEEDED",
+            "seeNeeded": 95
+          },
+          {
+            "grade": "A+",
+            "status": "NEEDED",
+            "seeNeeded": 75
+          }
+        ]
+      },
+      {
+        "code": "HS301",
+        "name": null,
+        "credits": 0,
+        "cie": 32,
+        "cieMax": 50,
+        "grade": null,
+        "points": 0,
+        "status": "PASS_FAIL",
+        "seeNeeded": 0,
+        "chosen": false,
+        "finalResult": false,
+        "passFailOnly": true,
+        "cannotPass": false,
+        "ladder": []
+      }
+    ],
+    "schemeName": "Typical 50 + 50 scheme (confirm with your regulations)",
+    "schemeConfirmed": false
+  },
+  "error": null
+}

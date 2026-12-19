@@ -52,8 +52,9 @@ public final class SkipPlanner {
     public record SubjectBudget(String subjectCode, int upcoming, int skipBudget, int remainingBudget) {
     }
 
+    /** requiredPercent says what the plan kept every subject at (e.g. 75, or the clear percent 85). */
     public record PlannerResult(LocalDate from, LocalDate to, List<LocalDate> fullDaysOff,
-                                List<SubjectBudget> perSubject, List<DayPlan> days, String note) {
+                                List<SubjectBudget> perSubject, List<DayPlan> days, String note, int requiredPercent) {
     }
 
     public static PlannerResult plan(LocalDate from, LocalDate to,
@@ -126,7 +127,7 @@ public final class SkipPlanner {
                 .map(e -> new SubjectBudget(e.getKey(), e.getValue(), budget.get(e.getKey()), remaining.get(e.getKey())))
                 .toList();
 
-        return new PlannerResult(from, to, List.copyOf(fullDaysOff), perSubject, List.copyOf(days), NOTE);
+        return new PlannerResult(from, to, List.copyOf(fullDaysOff), perSubject, List.copyOf(days), NOTE, requiredPercent);
     }
 
     private static Map<String, Integer> countBySubject(List<PlannedClass> classes) {

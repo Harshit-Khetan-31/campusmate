@@ -2,6 +2,7 @@ package com.campusmate.attendance;
 
 import com.campusmate.attendance.domain.AttendanceFigures;
 import com.campusmate.attendance.domain.AttendanceStatus;
+import com.campusmate.attendance.domain.AttendanceZone;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -20,19 +21,51 @@ public final class AttendanceDtos {
     private AttendanceDtos() {
     }
 
+    /**
+     * One tracked subject. status / canSkip / mustAttend are against the student's rule (e.g. 75%).
+     * When the student's college has a condonation band, zone / canSkipClear / mustAttendClear say where they stand against
+     * the clear percent (e.g. 85%) and are null otherwise. courseCode / part are set for the parts of an integrated course.
+     */
     public record SubjectAttendance(String subjectCode, String subjectName, int attended, int total, Double percent,
-                                    AttendanceStatus status, int canSkip, int mustAttend, boolean reachable) {
+                                    AttendanceStatus status, int canSkip, int mustAttend, boolean reachable,
+                                    AttendanceZone zone, Integer canSkipClear, Integer mustAttendClear, boolean clearReachable,
+                                    String courseCode, String part) {
+        /** Without the college bands or course parts (kept so plain subjects are easy to build). */
+        public SubjectAttendance(String subjectCode, String subjectName, int attended, int total, Double percent,
+                                 AttendanceStatus status, int canSkip, int mustAttend, boolean reachable) {
+            this(subjectCode, subjectName, attended, total, percent, status, canSkip, mustAttend, reachable,
+                    null, null, null, true, null, null);
+        }
+
         static SubjectAttendance of(String code, String name, AttendanceFigures f) {
             return new SubjectAttendance(code, name, f.attended(), f.total(), f.percent(), f.status(),
                     f.canSkip(), f.mustAttend(), f.reachable());
         }
     }
 
+    public record CoursePart(String subjectCode, String subjectName, String part, Double percent, AttendanceStatus status,
+                             AttendanceZone zone) {
+    }
+
+    /** An integrated course: it is only as good as its weakest part, because each part must meet the rule on its own. */
+    public record IntegratedCourse(String courseCode, String courseName, AttendanceStatus status, AttendanceZone zone,
+                                   String weakestPart, List<CoursePart> parts) {
+    }
+
+    public record ComponentRequest(@Size(max = 20) String componentOf,
+                                   @Pattern(regexp = "^(THEORY|LAB)?$", message = "THEORY or LAB") String part) {
+    }
+
     public record Overall(int attended, int total, Double percent, AttendanceStatus status) {
     }
 
-    public record AttendanceSummary(LocalDate asOf, int pendingCount, int thresholdPercent, Overall overall,
-                                    List<SubjectAttendance> subjects) {
+    /** clearPercent is null when the student has no condonation band; integrated lists courses made of several parts. */
+    public record AttendanceSummary(LocalDate asOf, int pendingCount, int thresholdPercent, Integer clearPercent, Overall overall,
+                                    List<SubjectAttendance> subjects, List<IntegratedCourse> integrated) {
+        public AttendanceSummary(LocalDate asOf, int pendingCount, int thresholdPercent, Overall overall,
+                                 List<SubjectAttendance> subjects) {
+            this(asOf, pendingCount, thresholdPercent, null, overall, subjects, List.of());
+        }
     }
 
     public record WhatIfRequest(@NotBlank String subjectCode, @Min(0) @Max(200) int attendNext, @Min(0) @Max(200) int missNext) {

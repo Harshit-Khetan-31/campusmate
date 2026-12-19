@@ -23,13 +23,24 @@
 - NEXT FEATURE (planned, not built): grade card + GPA overview + marks-needed calculator + PP (0-credit) grades. Full plan with questions for the student: plan/GRADES-PLAN.md. Quick fact: 'PP' import error comes from importer/ImportService.grade() + gpa/domain/GradeScale (DB column already fits PP).
 ## Done 2026-12-19 afternoon
 - T9: PP/NP grades for 0-credit courses (GradeScale, GpaMath, ImportService, photo prompt, docs, sample grades). 18 unit tests pass. Full GPA plan T10-T12 in plan/GPA-PLAN.md, waiting for the student's review + regulation details.
+## Done 2026-12-19 evening (GPA plan T10-T12, built, NOT committed or pushed)
+- Backend: running CGPA + per-semester cards (`GET /gpa`), degree target plan, planning settings, grading scheme (+ past-results check), marks import type, marks plan / marks needed, chat tools `marks_needed` / `marks_plan`, semester-scoped grade+marks replace. Migration `V2__gpa_planning.sql`.
+- Frontend: GPA page rebuilt (overview, degree planner, marks planner, scheme editor); marks added to the import screens. Seen in headless Chrome at 1280 and 390 px against a throwaway Postgres.
+- Tests: 137+ pass incl. 16 ApiFlowIT on a throwaway local Postgres (Docker). V2 has NOT been applied to Neon.
+- Still needed from the student: the real BMSCE rules (CIE/SEE maxima, minimums, rounding, grade bands) entered in the Grading scheme panel, then "Check against my past results" must pass on their own marks.
+- Calibration from the student's two real grade cards (sem 1: SGPA 9.90, sem 2: SGPA 9.05): all 14 graded rows are reproduced by the typical scheme (O from 90, A+ from exactly 80, A down to 70); both SGPAs match. The card prints the exam already scaled to 50. Still unconfirmed: B+/B/C/P edges, pass minimums, exam scaling/rounding, exam paper out of 100. PP courses have internals out of 100 (fixed: they no longer break planning). `MarksSchemeCalibrationTest` keeps this check without names or course codes. Import files for the student's own account are in `data/` (git-ignored).
+## Done 2026-12-19 late (T13 corrected, not pushed)
+- Student confirmed: 85% is the minimum requirement (exactly 85.0% is clear), 75% up to 85% can apply for HOD condonation, below 75% is not acceptable. Removed the strict-above maths; the clear line reuses canSkip / mustAttend with p = clear percent. Full check passes: 152 tests (DB tests on a throwaway Postgres, container removed), frontend build ok. Screens were checked in headless Chrome before this wording change, not after.
 ## Next
-1. No git remote yet: create a private GitHub repo and push feature/demo-build.
-2. T6 deploy per docs/DEPLOY.md: Render Docker backend (Dockerfile verified locally), set FRONTEND_ORIGIN (https, no trailing slash), VITE_API_URL, tighten CSP connect-src.
-3. 375 px mobile + reduced-motion click-through; Groq key test (T7b); docs/DEMO.md.
+1. Student reviews the uncommitted GPA work (T10-T12 + calibration + marks fix), then commit and push feature/demo-build. The new backend applies migration V2 on its first start on Render; do NOT apply V2 to Neon from a laptop before that (the old backend would refuse to start).
+2. Student drops data/my-grades.csv and data/my-marks.csv into Your data, then GPA page -> "Check against my past results" (expect all graded rows to match).
+3. Student gives the remaining college rules (B+/B/C/P edges, SEE/total pass minimums, exam out of 100?, rounding, name of the not-passed grade, F in SGPA, medical/duty leave) so the scheme default can be confirmed.
+4. Student turns on "My college has a condonation band" (clear at 85) in Your data and links each lab to its theory subject on Attendance. Add the lab attendance as its own subject (code + attended + held) first.
+5. 375 px click-through of the other pages; Groq key test (T7b); docs/DEMO.md.
 ## Open problems
 - Rotate the Neon password (it appeared once in a test log shown in the chat) and update secrets/.env.
 - JAVA_HOME is `D:\` so javac rejects `--release 21`; use `C:\Program Files\Java\latest\jdk-27`.
 - Stray file `D:\frontend_CLAUDE.md.bak` needs deleting by the student.
-- College rules to confirm: 75% per subject? medical/duty leave counted as present? (defaults: 75%, per subject, leave = absent).
+- College rules (from the student's own portal page, 2026-12-19): attendance per course: 85% is the minimum requirement; from 75% up to 85% the student can apply for condonation by the HOD (through the proctor); below 75% is not acceptable (not eligible in that course). Internals: at least 40% of the CIE in each course to be allowed to write the SEE. Integrated courses (theory + lab): both rules apply to each component separately. Still unknown: are medical/duty leaves counted as present? (default: leave = absent).
+- Built 2026-12-19 (T13, not pushed): clear / needs condonation / not eligible zones (85% or more is clear), clear-line bunk counts, bunk planner stays clear by default, integrated courses as linked theory/lab subjects (weakest part decides). Migration V3.
 - Deferred on purpose: R3F 3D homepage, Excel workbook template, college data link, reminders (docs/ROADMAP.md).

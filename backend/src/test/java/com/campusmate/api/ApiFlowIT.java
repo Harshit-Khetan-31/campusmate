@@ -151,12 +151,12 @@ class ApiFlowIT {
         MockMultipartHttpServletRequestBuilder req = multipart("/import/auto");
         req.param("mode", "commit").param("replace", "true");
         for (String f : new String[]{"timetable.csv", "subjects.csv", "attendance-summary.csv", "deadlines.csv", "exams.csv",
-                "grades.csv", "holidays.csv"}) {
+                "grades.csv", "marks.csv", "holidays.csv"}) {
             req.file(new MockMultipartFile("files", f, "text/csv", Files.readAllBytes(Path.of("..", "sample-data", f))));
         }
         JsonNode results = json.readTree(mvc.perform(req.header("Authorization", a))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
-        assertThat(results).hasSize(7);
+        assertThat(results).hasSize(8);
         for (JsonNode r : results) {
             assertThat(r.path("errors")).as(r.toString()).isEmpty();
             assertThat(r.path("type").asText()).isNotBlank();
@@ -219,6 +219,257 @@ class ApiFlowIT {
         assertThat(getJson("/attendance/summary", a).path("subjects").size()).isZero();
         assertThat(getJson("/me", a).path("hasData").asBoolean()).isFalse();
         assertThat(getJson("/attendance/summary", b).path("subjects").size()).isPositive();
+    }
+
+    // ---------------------------------------------------------------- GPA overview, semester import, marks needed
+
+    JsonNode postJson(String path, String token, String body, int expectedStatus) throws Exception {
+        return json.readTree(mvc.perform(post(path).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expectedStatus)).andReturn().getResponse().getContentAsString());
+    }
+
+    JsonNode putJson(String path, String token, String body, int expectedStatus) throws Exception {
+        return json.readTree(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
+                        .header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expectedStatus)).andReturn().getResponse().getContentAsString());
+    }
+
+    JsonNode importCsv(String token, String name, String csv, boolean replace) throws Exception {
+        MockMultipartHttpServletRequestBuilder req = multipart("/import/auto");
+        req.param("mode", "commit").param("replace", String.valueOf(replace));
+        req.file(new MockMultipartFile("files", name, "text/csv", csv.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        return json.readTree(mvc.perform(req.header("Authorization", token)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("data");
+    }
+
+    @Test
+    void gpaOverviewShowsEachSemesterWithPassFailCoursesAndTheRunningCgpa() throws Exception {
+        String a = register();
+        loadSample(a);
+        JsonNode g = getJson("/gpa", a);
+        assertThat(g.path("semesters")).hasSize(2);
+        JsonNode s1 = g.path("semesters").get(0);
+        assertThat(s1.path("subjects")).hasSize(3);
+        assertThat(s1.path("nonCredit")).hasSize(1);
+        assertThat(s1.path("nonCredit").get(0).path("grade").asText()).isEqualTo("PP");
+        assertThat(s1.path("cgpaAfter").decimalValue()).isEqualByComparingTo(s1.path("sgpa").decimalValue());
+        assertThat(g.path("semesters").get(1).path("cgpaAfter").decimalValue()).isEqualByComparingTo(g.path("cgpa").decimalValue());
+        assertThat(g.path("best").path("sem").asInt()).isPositive();
+        assertThat(g.path("settings").path("totalSemesters").asInt()).isEqualTo(8);
+        assertThat(g.path("settings").path("lastSemester").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void addingASemesterGradeCardKeepsTheOtherSemesters() throws Exception {
+        String a = register();
+        loadSample(a);
+        // the sample card has semesters 1 and 2: replacing semester 3 (new) must not touch them
+        importCsv(a, "grades.csv", "semester,subject_code,credits,grade\n3,CS301,4,A+\n3,HS301,0,PP\n", true);
+        JsonNode g = getJson("/gpa", a);
+        assertThat(g.path("semesters")).hasSize(3);
+        assertThat(g.path("semesters").get(0).path("subjects")).hasSize(3);
+        // replacing semester 3 again swaps its rows; semesters 1 and 2 are still there
+        importCsv(a, "grades.csv", "semester,subject_code,credits,grade\n3,CS302,4,O\n", true);
+        JsonNode again = getJson("/gpa", a);
+        assertThat(again.path("semesters")).hasSize(3);
+        assertThat(again.path("semesters").get(2).path("subjects")).hasSize(1);
+        assertThat(again.path("semesters").get(2).path("subjects").get(0).path("code").asText()).isEqualTo("CS302");
+        assertThat(again.path("semesters").get(2).path("nonCredit")).isEmpty();
+    }
+
+    @Test
+    void ppWithCreditsIsRejectedAndNothingIsSaved() throws Exception {
+        String a = register();
+        JsonNode r = importCsv(a, "grades.csv", "semester,subject_code,credits,grade\n1,HS101,2,PP\n", true);
+        assertThat(r.get(0).path("errors")).hasSize(1);
+        assertThat(r.get(0).path("imported").asInt()).isZero();
+        assertThat(getJson("/gpa", a).path("semesters")).isEmpty();
+    }
+
+    @Test
+    void degreeTargetPlanUsesMyOwnSettings() throws Exception {
+        String a = register();
+        loadSample(a);
+        JsonNode d = postJson("/gpa/target-plan", a, "{\"targetCgpa\":8.5}", 200).path("data");
+        assertThat(d.path("semesters")).hasSize(6);               // 8 semesters, grades up to sem 2
+        assertThat(d.path("semesters").get(0).path("sem").asInt()).isEqualTo(3);
+        assertThat(d.path("status").asText()).isIn("REACHABLE", "SECURED");
+        putJson("/gpa/settings", a, "{\"totalSemesters\":4,\"plannedCredits\":18}", 200);
+        JsonNode d2 = postJson("/gpa/target-plan", a, "{\"targetCgpa\":8.5}", 200).path("data");
+        assertThat(d2.path("semesters")).hasSize(2);
+        assertThat(d2.path("plannedCredits").asInt()).isEqualTo(18);
+        putJson("/gpa/settings", a, "{\"totalSemesters\":13}", 400);
+    }
+
+    @Test
+    void marksNeededEndToEndWithTheSampleStudent() throws Exception {
+        String a = register();
+        loadSample(a);
+        JsonNode marks = getJson("/marks", a);
+        assertThat(marks.path("latestSemester").asInt()).isEqualTo(3);
+
+        // the typical scheme agrees with the sample student's six past results
+        JsonNode check = getJson("/grading-scheme/check", a);
+        assertThat(check.path("checked").asInt()).isEqualTo(6);
+        assertThat(check.path("matched").asInt()).isEqualTo(6);
+        assertThat(check.path("custom").asBoolean()).isFalse();
+
+        JsonNode plan = postJson("/gpa/marks-plan", a, "{\"targetCgpa\":8.5}", 200).path("data");
+        assertThat(plan.path("semester").asInt()).isEqualTo(3);
+        assertThat(plan.path("status").asText()).isEqualTo("PLAN");
+        assertThat(plan.path("schemeConfirmed").asBoolean()).isFalse();
+        assertThat(plan.path("projectedCgpa").decimalValue()).isGreaterThanOrEqualTo(new java.math.BigDecimal("8.50"));
+        assertThat(plan.path("subjects")).hasSize(6);
+
+        JsonNode need = postJson("/gpa/marks-needed", a, "{\"subjectCode\":\"dbms\",\"grade\":\"A+\"}", 200).path("data");
+        assertThat(need.path("subjectCode").asText()).isEqualTo("CS301");
+        assertThat(need.path("seeNeeded").asInt()).isEqualTo(75);   // CIE 42 + 38 scaled = 80
+        assertThat(need.path("seeMax").asInt()).isEqualTo(100);
+        postJson("/gpa/marks-plan", a, "{\"targetCgpa\":8.5,\"targetSgpa\":8}", 400);
+    }
+
+    @Test
+    void myGradingSchemeIsMineAndChangesMyAnswers() throws Exception {
+        String a = register(), b = register();
+        loadSample(a);
+        loadSample(b);
+        assertThat(getJson("/grading-scheme", a).path("custom").asBoolean()).isFalse();
+
+        String mine = "{\"name\":\"My college\",\"cieMax\":50,\"seeRawMax\":100,\"seeScaledMax\":50,\"minCie\":20,"
+                + "\"minSeeRaw\":35,\"minTotal\":40,\"rounding\":\"DOWN\",\"bands\":["
+                + "{\"grade\":\"O\",\"minTotal\":90,\"points\":10},{\"grade\":\"A+\",\"minTotal\":80,\"points\":9},"
+                + "{\"grade\":\"A\",\"minTotal\":70,\"points\":8},{\"grade\":\"B+\",\"minTotal\":60,\"points\":7},"
+                + "{\"grade\":\"B\",\"minTotal\":55,\"points\":6},{\"grade\":\"C\",\"minTotal\":50,\"points\":5},"
+                + "{\"grade\":\"P\",\"minTotal\":40,\"points\":4}]}";
+        JsonNode saved = putJson("/grading-scheme", a, mine, 200).path("data");
+        assertThat(saved.path("custom").asBoolean()).isTrue();
+        assertThat(getJson("/grading-scheme", a).path("rounding").asText()).isEqualTo("DOWN");
+        // rounding DOWN: CIE 42 + SEE 95 -> 47.5 -> 47 = 89 only A+; O needs SEE 96 (the typical half-up scheme says 95)
+        JsonNode need = postJson("/gpa/marks-needed", a, "{\"subjectCode\":\"CS301\",\"grade\":\"O\"}", 200).path("data");
+        assertThat(need.path("seeNeeded").asInt()).isEqualTo(96);
+        assertThat(need.path("schemeConfirmed").asBoolean()).isTrue();
+
+        // B never sees A's scheme and still gets the typical one
+        assertThat(getJson("/grading-scheme", b).path("custom").asBoolean()).isFalse();
+        assertThat(getJson("/grading-scheme", b).path("rounding").asText()).isEqualTo("HALF_UP");
+
+        // an invalid scheme is refused with the reason
+        String bad = mine.replace("\"minTotal\":80", "\"minTotal\":90");
+        JsonNode err = putJson("/grading-scheme", a, bad, 400);
+        assertThat(err.path("error").path("message").asText()).contains("same total");
+
+        // going back to the typical scheme
+        mvc.perform(delete("/grading-scheme").header("Authorization", a)).andExpect(status().isOk());
+        assertThat(getJson("/grading-scheme", a).path("custom").asBoolean()).isFalse();
+    }
+
+    @Test
+    void marksAreOwnedByTheirStudentAndDeletedWithTheirData() throws Exception {
+        String a = register(), b = register();
+        loadSample(a);
+        assertThat(getJson("/marks", b).path("semesters")).isEmpty();
+        postJson("/gpa/marks-plan", b, "{\"targetCgpa\":8}", 409);       // NO_DATA for a student with no marks
+        mvc.perform(delete("/me/data").header("Authorization", a)).andExpect(status().isOk());
+        assertThat(getJson("/marks", a).path("semesters")).isEmpty();
+    }
+
+    // ---------------------------------------------------------------- the college's attendance bands and integrated courses
+
+    JsonNode patchJson(String path, String token, String body, int expectedStatus) throws Exception {
+        return json.readTree(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(path)
+                        .header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expectedStatus)).andReturn().getResponse().getContentAsString());
+    }
+
+    @Test
+    void collegeBandsSeparateClearCondonationAndNotEligible() throws Exception {
+        String a = register();
+        loadSample(a);
+        JsonNode before = getJson("/attendance/summary", a);
+        assertThat(before.path("clearPercent").isNull()).isTrue();
+        assertThat(find(before.path("subjects"), "CS301").path("zone").isNull()).isTrue();
+
+        JsonNode me = patchJson("/me/settings", a, "{\"thresholdPercent\":75,\"clearPercent\":85}", 200).path("data");
+        assertThat(me.path("clearPercent").asInt()).isEqualTo(85);
+        JsonNode s = getJson("/attendance/summary", a);
+        assertThat(s.path("clearPercent").asInt()).isEqualTo(85);
+        JsonNode dbms = find(s.path("subjects"), "CS301");            // 31 of 40 = 77.5%
+        assertThat(dbms.path("zone").asText()).isEqualTo("CONDONATION");
+        assertThat(dbms.path("canSkip").asInt()).isEqualTo(1);        // against the 75% rule, unchanged
+        assertThat(dbms.path("canSkipClear").asInt()).isZero();
+        assertThat(dbms.path("mustAttendClear").asInt()).isEqualTo(20); // 51 of 60 = exactly 85%, which is clear
+        assertThat(find(s.path("subjects"), "CS302").path("zone").asText()).isEqualTo("NOT_ELIGIBLE");   // 27 of 40
+        assertThat(find(s.path("subjects"), "CS303").path("zone").asText()).isEqualTo("CLEAR");           // 36 of 42 = 85.7%
+        assertThat(find(s.path("subjects"), "CS303").path("canSkipClear").asInt()).isZero();               // 36 of 43 would be 83.7%
+        assertThat(find(s.path("subjects"), "CS304").path("zone").asText()).isEqualTo("CONDONATION");     // 30 of 40 = exactly 75%
+
+        patchJson("/me/settings", a, "{\"thresholdPercent\":75,\"clearPercent\":70}", 400);   // must be above the rule
+        patchJson("/me/settings", a, "{\"thresholdPercent\":75}", 200);                          // no band again
+        assertThat(getJson("/attendance/summary", a).path("clearPercent").isNull()).isTrue();
+    }
+
+    @Test
+    void anIntegratedCourseIsOnlyAsGoodAsItsWeakestPart() throws Exception {
+        String a = register();
+        loadSample(a);
+        patchJson("/me/settings", a, "{\"thresholdPercent\":75,\"clearPercent\":85}", 200);
+        // Java (36 of 42, clear) becomes the lab of Computer Networks (30 of 40, in the condonation band)
+        JsonNode s = patchJson("/subjects/CS303/component", a, "{\"componentOf\":\"CS304\",\"part\":\"LAB\"}", 200).path("data");
+        assertThat(s.path("integrated")).hasSize(1);
+        JsonNode course = s.path("integrated").get(0);
+        assertThat(course.path("courseCode").asText()).isEqualTo("CS304");
+        assertThat(course.path("zone").asText()).isEqualTo("CONDONATION");
+        assertThat(course.path("weakestPart").asText()).isEqualTo("CS304");
+        assertThat(course.path("parts")).hasSize(2);
+        assertThat(find(s.path("subjects"), "CS303").path("part").asText()).isEqualTo("LAB");
+        assertThat(find(s.path("subjects"), "CS304").path("part").asText()).isEqualTo("THEORY");
+        assertThat(find(s.path("subjects"), "CS303").path("courseCode").asText()).isEqualTo("CS304");
+
+        patchJson("/subjects/CS303/component", a, "{\"componentOf\":\"CS303\"}", 400);          // not a part of itself
+        patchJson("/subjects/CS303/component", a, "{\"componentOf\":\"NOPE\"}", 404);
+        patchJson("/subjects/CS302/component", a, "{\"componentOf\":\"CS303\"}", 400);          // CS303 is already a part
+        patchJson("/subjects/CS304/component", a, "{\"componentOf\":\"CS302\"}", 400);          // CS304 has a part of its own
+        patchJson("/subjects/CS303/component", a, "{\"componentOf\":\"CS304\",\"part\":\"WEIRD\"}", 400);
+
+        JsonNode back = patchJson("/subjects/CS303/component", a, "{\"componentOf\":null}", 200).path("data");
+        assertThat(back.path("integrated")).isEmpty();
+        assertThat(find(back.path("subjects"), "CS304").path("part").isNull()).isTrue();
+    }
+
+    @Test
+    void integratedPartsCanComeInThroughTheSubjectsFile() throws Exception {
+        String a = register();
+        JsonNode r = importCsv(a, "subjects.csv", "code,name,credits,faculty,component_of,part\nCS401,OOP,3,,,\nCS401L,OOP Lab,1,,CS401,LAB\n", true);
+        assertThat(r.get(0).path("errors")).isEmpty();
+        importCsv(a, "attendance-summary.csv", "subject_code,attended,total\nCS401,30,36\nCS401L,10,12\n", true);
+        JsonNode s = getJson("/attendance/summary", a);
+        assertThat(s.path("integrated")).hasSize(1);
+        assertThat(s.path("integrated").get(0).path("courseCode").asText()).isEqualTo("CS401");
+        assertThat(find(s.path("subjects"), "CS401").path("part").asText()).isEqualTo("THEORY");
+
+        String b = register();
+        JsonNode bad = importCsv(b, "subjects.csv", "code,name,component_of,part\nCS501L,Lab,NOPE,LAB\n", true);
+        assertThat(bad.get(0).path("errors")).hasSize(1);
+        assertThat(bad.get(0).path("errors").get(0).path("field").asText()).isEqualTo("component_of");
+        assertThat(bad.get(0).path("imported").asInt()).isZero();
+    }
+
+    @Test
+    void daysOffCanStayClearOrJustAtTheRule() throws Exception {
+        String a = register();
+        loadSample(a);
+        patchJson("/me/settings", a, "{\"thresholdPercent\":75,\"clearPercent\":85}", 200);
+        String range = "\"from\":\"2026-12-21\",\"to\":\"2026-12-27\"";
+        JsonNode clear = postJson("/planner/days-off", a, "{" + range + "}", 200).path("data");            // default: stay clear
+        assertThat(clear.path("requiredPercent").asInt()).isEqualTo(85);
+        JsonNode atRule = postJson("/planner/days-off", a, "{" + range + ",\"stayClear\":false}", 200).path("data");
+        assertThat(atRule.path("requiredPercent").asInt()).isEqualTo(75);
+        assertThat(clear.path("fullDaysOff").size()).isLessThanOrEqualTo(atRule.path("fullDaysOff").size());
+
+        String b = register();
+        loadSample(b);                                                                                      // no band: the rule as before
+        JsonNode plain = postJson("/planner/days-off", b, "{" + range + "}", 200).path("data");
+        assertThat(plain.path("requiredPercent").asInt()).isEqualTo(75);
     }
 
     private static JsonNode find(JsonNode subjects, String code) {

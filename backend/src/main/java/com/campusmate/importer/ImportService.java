@@ -16,6 +16,8 @@ import com.campusmate.exam.Exam;
 import com.campusmate.exam.ExamRepository;
 import com.campusmate.gpa.Grade;
 import com.campusmate.gpa.GradeRepository;
+import com.campusmate.gpa.SubjectMark;
+import com.campusmate.gpa.SubjectMarkRepository;
 import com.campusmate.gpa.domain.GradeScale;
 import com.campusmate.importer.TableReader.Table;
 import com.campusmate.planner.Holiday;
@@ -36,6 +38,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,13 +61,14 @@ public class ImportService {
     }
 
     // Parsed rows, one record per type.
-    record SubjectRow(String code, String name, int credits, String faculty) { }
+    record SubjectRow(String code, String name, int credits, String faculty, String componentOf, String part) { }
     record SlotRow(DayOfWeek weekday, LocalTime start, LocalTime end, String code, String room, Kind kind) { }
     record DailyRow(LocalDate date, String code, RecordStatus status) { }
     record SummaryRow(String code, int attended, int total, LocalDate asOf) { }
     record DeadlineRow(String title, String code, LocalDate due) { }
     record ExamRow(String code, String name, LocalDate date, LocalTime start, String room) { }
     record GradeRow(int semester, String code, int credits, String grade) { }
+    record MarksRow(int semester, String code, int credits, int cieObtained, int cieMax, Integer seeRaw, String grade) { }
     record HolidayRow(LocalDate date, String name) { }
 
     record Parsed(Source source, List<Object> items, List<Map<String, String>> preview, List<RowError> errors) {
@@ -82,12 +86,13 @@ public class ImportService {
     private final DeadlineRepository deadlines;
     private final ExamRepository exams;
     private final GradeRepository grades;
+    private final SubjectMarkRepository marks;
     private final HolidayRepository holidays;
     private final Clock clock;
 
     public ImportService(SubjectRepository subjects, TimetableSlotRepository slots, AttendanceBaselineRepository baselines,
                          AttendanceRecordRepository records, DeadlineRepository deadlines, ExamRepository exams,
-                         GradeRepository grades, HolidayRepository holidays, Clock clock) {
+                         GradeRepository grades, SubjectMarkRepository marks, HolidayRepository holidays, Clock clock) {
         this.subjects = subjects;
         this.slots = slots;
         this.baselines = baselines;
@@ -95,6 +100,7 @@ public class ImportService {
         this.deadlines = deadlines;
         this.exams = exams;
         this.grades = grades;
+        this.marks = marks;
         this.holidays = holidays;
         this.clock = clock;
     }
@@ -195,6 +201,7 @@ public class ImportService {
         deadlines.deleteByUserId(userId);
         exams.deleteByUserId(userId);
         grades.deleteByUserId(userId);
+        marks.deleteByUserId(userId);
         holidays.deleteByUserId(userId);
         subjects.deleteByUserId(userId);
         records.flush();
@@ -255,6 +262,7 @@ public class ImportService {
 
         LocalDate today = LocalDate.now(clock);
         Set<String> seen = new HashSet<>();
+        List<Integer> lines = new ArrayList<>();   // the file line of each accepted item
         for (Table.Row row : table.rows()) {
             String[] field = {""};
             try {
@@ -264,6 +272,7 @@ public class ImportService {
                     throw new IllegalArgumentException("duplicate of an earlier row");
                 }
                 items.add(item);
+                lines.add(row.line());
                 if (preview.size() < 20) {
                     preview.add(row.values());
                 }
@@ -273,6 +282,18 @@ public class ImportService {
         }
         if (table.rows().isEmpty()) {
             errors.add(new RowError(1, "", "No rows under the header."));
+        }
+        if (type == ImportType.SUBJECTS) {
+            // a part of an integrated course must point at a subject that exists (already saved, or in this same file)
+            Set<String> available = new HashSet<>(knownCodes);
+            items.forEach(i -> available.add(((SubjectRow) i).code()));
+            for (int k = 0; k < items.size(); k++) {
+                SubjectRow s = (SubjectRow) items.get(k);
+                if (s.componentOf() != null && !available.contains(s.componentOf())) {
+                    errors.add(new RowError(lines.get(k), "component_of",
+                            "'" + s.componentOf() + "' is not one of your subjects. Add it to the file too"));
+                }
+            }
         }
         return new Parsed(src, items, preview, errors);
     }
@@ -284,7 +305,13 @@ public class ImportService {
                 String name = f(field, "name", () -> Cells.maxLen(Cells.required(r.get("name"), "name"), 120, "name"));
                 int credits = f(field, "credits", () -> r.get("credits").isEmpty() ? 0 : Cells.integer(r.get("credits"), "credits", 0, 40));
                 String faculty = f(field, "faculty", () -> blankToNull(Cells.maxLen(r.get("faculty"), 120, "faculty")));
-                yield new SubjectRow(code, name, credits, faculty);
+                String parent = f(field, "component_of", () -> r.get("component_of").isEmpty() ? null : Cells.code(r.get("component_of")));
+                String part = f(field, "part", () -> part(r.get("part"), r.get("component_of")));
+                if (parent != null && parent.equals(code)) {
+                    field[0] = "component_of";
+                    throw new IllegalArgumentException("a subject cannot be a part of itself");
+                }
+                yield new SubjectRow(code, name, credits, faculty, parent, part);
             }
             case TIMETABLE -> {
                 DayOfWeek day = f(field, "weekday", () -> Cells.weekday(r.get("weekday")));
@@ -342,6 +369,25 @@ public class ImportService {
                 }
                 yield new GradeRow(sem, code, credits, grade);
             }
+            case MARKS -> {
+                int sem = f(field, "semester", () -> Cells.integer(r.get("semester"), "semester", 1, 12));
+                String code = f(field, "subject_code", () -> Cells.code(r.get("subject_code")));
+                int credits = f(field, "credits", () -> Cells.integer(r.get("credits"), "credits", 0, 40));
+                int cieMax = f(field, "cie_max", () -> Cells.integer(r.get("cie_max"), "cie_max", 1, 200));
+                int cie = f(field, "cie_obtained", () -> Cells.integer(r.get("cie_obtained"), "cie_obtained", 0, 200));
+                if (cie > cieMax) {
+                    field[0] = "cie_obtained";
+                    throw new IllegalArgumentException("cie_obtained (" + cie + ") cannot be more than cie_max (" + cieMax + ")");
+                }
+                Integer see = f(field, "see_raw", () -> r.get("see_raw").isEmpty() ? null : Cells.integer(r.get("see_raw"), "see_raw", 0, 200));
+                String grade = f(field, "grade", () -> r.get("grade").isEmpty() ? null : grade(r.get("grade")));
+                if (credits > 0 && grade != null && GradeScale.TEN_POINT.isNonCredit(grade)) {
+                    field[0] = "grade";
+                    throw new IllegalArgumentException("grade '" + grade + "' is only for 0-credit courses; set credits to 0 "
+                            + "or use a letter grade");
+                }
+                yield new MarksRow(sem, code, credits, cie, cieMax, see, grade);
+            }
             case HOLIDAYS -> {
                 LocalDate date = f(field, "date", () -> Cells.date(r.get("date")));
                 String name = f(field, "name", () -> Cells.maxLen(Cells.required(r.get("name"), "name"), 120, "name"));
@@ -363,6 +409,7 @@ public class ImportService {
             case DailyRow d -> "D|" + d.date() + "|" + d.code();
             case SummaryRow s -> "A|" + s.code();
             case GradeRow g -> "G|" + g.semester() + "|" + g.code();
+            case MarksRow m -> "M|" + m.semester() + "|" + m.code();
             case HolidayRow h -> "H|" + h.date();
             default -> null;
         };
@@ -407,6 +454,18 @@ public class ImportService {
             case "L", "LEAVE", "OD", "ML" -> RecordStatus.LEAVE;
             default -> throw new IllegalArgumentException("status must be P, A or L");
         };
+    }
+
+    /** THEORY or LAB for a part of an integrated course; a part with no label is taken as the lab. */
+    private static String part(String v, String componentOf) {
+        String p = v == null ? "" : v.trim().toUpperCase(Locale.ROOT);
+        if (p.isEmpty()) {
+            return componentOf == null || componentOf.isBlank() ? null : "LAB";
+        }
+        if (!p.equals("THEORY") && !p.equals("LAB")) {
+            throw new IllegalArgumentException("part '" + v + "' must be THEORY or LAB");
+        }
+        return p;
     }
 
     private static String grade(String v) {
@@ -477,6 +536,24 @@ public class ImportService {
                             x -> x.update(s.name(), s.credits(), s.faculty()),
                             () -> subjects.save(new Subject(userId, s.code(), s.name(), s.credits(), s.faculty())));
                 }
+                subjects.flush();
+                for (Object o : items) {
+                    SubjectRow s = (SubjectRow) o;
+                    if (s.componentOf() == null) {
+                        continue;
+                    }
+                    Subject child = subjects.findByUserIdAndCode(userId, s.code()).orElseThrow();
+                    Subject parent = subjects.findByUserIdAndCode(userId, s.componentOf()).orElseThrow(() ->
+                            new CampusMateException(ErrorCode.IMPORT_INVALID, s.code() + ": " + s.componentOf() + " is not one of your subjects."));
+                    if (parent.getComponentOf() != null) {
+                        throw new CampusMateException(ErrorCode.IMPORT_INVALID, s.code() + ": " + parent.getCode()
+                                + " is itself a part of " + parent.getComponentOf() + ". Link to the main subject.");
+                    }
+                    child.setComponent(parent.getCode(), s.part());
+                    if (parent.getPart() == null) {
+                        parent.setComponent(null, "LAB".equals(s.part()) ? "THEORY" : "LAB");
+                    }
+                }
             }
             case TIMETABLE -> {
                 if (replace) {
@@ -533,8 +610,9 @@ public class ImportService {
                 });
             }
             case GRADES -> {
-                if (replace) {
-                    grades.deleteByUserId(userId);
+                if (replace && !items.isEmpty()) {
+                    // Replace only the semesters that are in this file, so adding semester 2 never wipes semester 1.
+                    grades.deleteByUserIdAndSemesterIn(userId, items.stream().map(o -> ((GradeRow) o).semester()).collect(Collectors.toSet()));
                     grades.flush();
                 }
                 items.forEach(o -> {
@@ -542,6 +620,19 @@ public class ImportService {
                     grades.findByUserIdAndSemesterAndSubjectCode(userId, g.semester(), g.code()).ifPresentOrElse(
                             x -> x.update(g.credits(), g.grade()),
                             () -> grades.save(new Grade(userId, g.semester(), g.code(), g.credits(), g.grade())));
+                });
+            }
+            case MARKS -> {
+                if (replace && !items.isEmpty()) {
+                    marks.deleteByUserIdAndSemesterIn(userId, items.stream().map(o -> ((MarksRow) o).semester()).collect(Collectors.toSet()));
+                    marks.flush();
+                }
+                items.forEach(o -> {
+                    MarksRow m = (MarksRow) o;
+                    marks.findByUserIdAndSemesterAndSubjectCode(userId, m.semester(), m.code()).ifPresentOrElse(
+                            x -> x.update(m.credits(), m.cieObtained(), m.cieMax(), m.seeRaw(), m.grade()),
+                            () -> marks.save(new SubjectMark(userId, m.semester(), m.code(), m.credits(), m.cieObtained(),
+                                    m.cieMax(), m.seeRaw(), m.grade())));
                 });
             }
             case HOLIDAYS -> {

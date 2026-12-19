@@ -1,7 +1,8 @@
 import { API_URL, api, authHeader } from './client'
 import type {
-  AttendanceSummary, AuthResult, Brief, ChatReply, CheckinEntry, Deadline, Exam, Gpa, GpaTarget, ImportResult, PhotoRead,
-  PendingCheckin, PlannerResult, RecentCheckin, Today, User, Week, WhatIfResult,
+  AttendanceSummary, AuthResult, Brief, ChatReply, CheckinEntry, Deadline, DegreePlan, Exam, Gpa, GpaTarget, GradingScheme,
+  ImportResult, Marks, MarksPlan, PhotoRead, PendingCheckin, PlannerResult, RecentCheckin, SchemeCheck, Today, User, Week,
+  WhatIfResult,
 } from './types'
 
 // One function per endpoint in contracts/API.md.
@@ -13,8 +14,10 @@ export const login = (email: string, password: string) =>
   api<AuthResult>('/auth/login', { method: 'POST', body: json({ email, password }) })
 export const demoLogin = () => api<AuthResult>('/auth/demo', { method: 'POST' })
 export const getMe = () => api<User>('/me')
-export const setThreshold = (thresholdPercent: number) =>
-  api<User>('/me/settings', { method: 'PATCH', body: json({ thresholdPercent }) })
+export const setThreshold = (thresholdPercent: number, clearPercent: number | null) =>
+  api<User>('/me/settings', { method: 'PATCH', body: json({ thresholdPercent, clearPercent }) })
+export const setComponent = (code: string, componentOf: string | null, part: 'THEORY' | 'LAB' | null) =>
+  api<AttendanceSummary>(`/subjects/${encodeURIComponent(code)}/component`, { method: 'PATCH', body: json({ componentOf, part }) })
 export const loadSample = () => api<{ imported: Record<string, number> }>('/demo/sample', { method: 'POST' })
 export const deleteMyData = () => api<{ deleted: boolean }>('/me/data', { method: 'DELETE' })
 export function readPhoto(image: Blob, type: string) {
@@ -36,8 +39,8 @@ export const checkin = (entries: CheckinEntry[]) =>
 export const getRecentCheckins = () => api<RecentCheckin[]>('/checkin/recent')
 export const undoCheckin = (id: number) => api<AttendanceSummary>(`/checkin/${id}`, { method: 'DELETE' })
 
-export const planDaysOff = (from: string, to: string) =>
-  api<PlannerResult>('/planner/days-off', { method: 'POST', body: json({ from, to }) })
+export const planDaysOff = (from: string, to: string, stayClear?: boolean) =>
+  api<PlannerResult>('/planner/days-off', { method: 'POST', body: json({ from, to, stayClear }) })
 export const getToday = () => api<Today>('/timetable/today')
 export const getWeek = () => api<Week>('/timetable/week')
 export const getDeadlines = (days = 0) => api<Deadline[]>(`/deadlines?days=${days}`)
@@ -47,6 +50,18 @@ export const getExams = () => api<Exam[]>('/exams/upcoming')
 export const getGpa = () => api<Gpa>('/gpa')
 export const gpaTarget = (targetCgpa: number, nextSemCredits: number) =>
   api<GpaTarget>('/gpa/target', { method: 'POST', body: json({ targetCgpa, nextSemCredits }) })
+
+export const degreePlan = (targetCgpa: number) =>
+  api<DegreePlan>('/gpa/target-plan', { method: 'POST', body: json({ targetCgpa }) })
+export const saveGpaSettings = (totalSemesters: number, plannedCredits: number | null) =>
+  api<Gpa['settings']>('/gpa/settings', { method: 'PUT', body: json({ totalSemesters, plannedCredits }) })
+export const getMarks = () => api<Marks>('/marks')
+export const marksPlan = (body: { semester?: number; targetCgpa?: number; targetSgpa?: number; chosen?: Record<string, string> }) =>
+  api<MarksPlan>('/gpa/marks-plan', { method: 'POST', body: json(body) })
+export const getScheme = () => api<GradingScheme>('/grading-scheme')
+export const saveScheme = (s: GradingScheme) => api<GradingScheme>('/grading-scheme', { method: 'PUT', body: json(s) })
+export const resetScheme = () => api<GradingScheme>('/grading-scheme', { method: 'DELETE' })
+export const checkScheme = () => api<SchemeCheck>('/grading-scheme/check')
 
 export const getBrief = () => api<Brief>('/mate/brief')
 export const chat = (message: string) => api<ChatReply>('/chat', { method: 'POST', body: json({ message }) })

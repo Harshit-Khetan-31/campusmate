@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserService {
 
     /** What the frontend gets about the signed-in user. */
-    public record UserDto(Long id, String name, String email, int thresholdPercent, boolean hasData, boolean demo) {
+    public record UserDto(Long id, String name, String email, int thresholdPercent, Integer clearPercent, boolean hasData, boolean demo) {
     }
 
     private final UserRepository users;
@@ -43,13 +43,24 @@ public class UserService {
         return toDto(get(userId));
     }
 
+    /** The percent from which attendance is "clear" (the college's minimum requirement), or null when the student has no condonation band. */
+    @Transactional(readOnly = true)
+    public Integer clearPercent(long userId) {
+        return get(userId).getClearPercent();
+    }
+
     @Transactional
-    public UserDto setThreshold(long userId, int percent) {
+    public UserDto setRule(long userId, int percent, Integer clearPercent) {
         if (percent < 50 || percent > 100) {
             throw new CampusMateException(ErrorCode.VALIDATION_FAILED, "Attendance rule must be between 50 and 100.");
         }
+        if (clearPercent != null && (clearPercent <= percent || clearPercent > 100)) {
+            throw new CampusMateException(ErrorCode.VALIDATION_FAILED,
+                    "The clear percent must be above your rule (" + percent + "%) and at most 100.");
+        }
         User u = get(userId);
         u.setThresholdPercent(percent);
+        u.setClearPercent(clearPercent);
         return toDto(u);
     }
 
@@ -57,6 +68,6 @@ public class UserService {
         boolean hasData = !subjects.findByUserIdOrderByCode(u.getId()).isEmpty()
                 || !baselines.findByUserId(u.getId()).isEmpty()
                 || !records.findByUserId(u.getId()).isEmpty();
-        return new UserDto(u.getId(), u.getName(), u.getEmail(), u.getThresholdPercent(), hasData, u.isDemo());
+        return new UserDto(u.getId(), u.getName(), u.getEmail(), u.getThresholdPercent(), u.getClearPercent(), hasData, u.isDemo());
     }
 }

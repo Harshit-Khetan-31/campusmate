@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import type { Mood, Status } from '../api/types'
+import type { Mood, Status, Zone } from '../api/types'
 
 // Chalkboard building blocks. Status is always shown as a WORD next to its colour.
 
@@ -38,6 +38,21 @@ export function StatusTag({ status }: { status: Status }) {
 }
 
 export const statusText = (s: Status) => statusStyle[s].split(' ')[0]
+
+// The college's bands, always shown as words as well as colour.
+const zoneStyle: Record<Zone, string> = {
+  CLEAR: 'text-chalk-green border-chalk-green/60',
+  CONDONATION: 'text-chalk-yellow border-chalk-yellow/60',
+  NOT_ELIGIBLE: 'text-chalk-red border-chalk-red/60',
+  NO_CLASSES: 'text-chalk-dim border-chalk-dim/50',
+}
+export const zoneWord: Record<Zone, string> = { CLEAR: 'Clear', CONDONATION: 'Needs condonation', NOT_ELIGIBLE: 'Not eligible', NO_CLASSES: 'No classes yet' }
+export const zoneText = (z: Zone) => zoneStyle[z].split(' ')[0]
+export const zoneRisk = (z: Zone) => (z === 'NOT_ELIGIBLE' ? 0 : z === 'CONDONATION' ? 1 : z === 'CLEAR' ? 2 : 3)
+
+export function ZoneTag({ zone }: { zone: Zone }) {
+  return <span className={`inline-block rounded-sm border px-2 py-0.5 font-hand text-sm ${zoneStyle[zone]}`}>{zoneWord[zone]}</span>
+}
 
 export function Btn({ variant = 'ghost', className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'main' | 'ghost' | 'quiet' }) {
   const v = {

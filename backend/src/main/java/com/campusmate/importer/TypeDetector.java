@@ -11,7 +11,7 @@ import java.util.Set;
 public final class TypeDetector {
 
     private static final List<ImportType> MOST_SPECIFIC_FIRST = List.of(
-            ImportType.TIMETABLE, ImportType.GRADES, ImportType.ATTENDANCE_SUMMARY, ImportType.ATTENDANCE_DAILY,
+            ImportType.TIMETABLE, ImportType.MARKS, ImportType.GRADES, ImportType.ATTENDANCE_SUMMARY, ImportType.ATTENDANCE_DAILY,
             ImportType.EXAMS, ImportType.DEADLINES, ImportType.HOLIDAYS, ImportType.SUBJECTS);
 
     private TypeDetector() {

@@ -96,6 +96,65 @@ class GpaMathTest {
     }
 
     @Test
+    void runningCgpaAfterEachSemester() {
+        GpaSummary s = GpaMath.summarize(GRADES, TEN);
+        assertThat(s.semesters().get(0).cgpaAfter()).isEqualByComparingTo("8.09");
+        assertThat(s.semesters().get(1).cgpaAfter()).isEqualByComparingTo("8.17");
+        assertThat(s.totalPoints()).isEqualTo(147);
+    }
+
+    @Test
+    void degreePlanOverTheRemainingSemesters() {
+        // 147 points over 18 credits so far; two more semesters of 20 credits; want 8.5
+        GpaMath.DegreePlan p = GpaMath.targetPlan(new BigDecimal("8.5"), 147, 18, 3, List.of(20, 20), TEN);
+        assertThat(p.status()).isEqualTo(GpaMath.PlanStatus.REACHABLE);
+        assertThat(p.requiredSgpa()).isEqualByComparingTo("8.65");       // (8.5 x 58 - 147) / 40
+        assertThat(p.maxCgpa()).isEqualByComparingTo("9.43");            // all O: (147 + 400) / 58
+        assertThat(p.minPassCgpa()).isEqualByComparingTo("5.29");        // all P: (147 + 160) / 58
+        assertThat(p.remainingCredits()).isEqualTo(40);
+        assertThat(p.semesters()).hasSize(2);
+        assertThat(p.semesters().get(0).semester()).isEqualTo(3);
+        assertThat(p.semesters().get(0).projectedCgpa()).isEqualByComparingTo("8.42");
+        assertThat(p.semesters().get(1).projectedCgpa()).isEqualByComparingTo("8.50");
+    }
+
+    @Test
+    void degreePlanOutOfReachAndAlreadySecured() {
+        GpaMath.DegreePlan no = GpaMath.targetPlan(new BigDecimal("10"), 147, 18, 3, List.of(20, 20), TEN);
+        assertThat(no.status()).isEqualTo(GpaMath.PlanStatus.NOT_REACHABLE);
+        assertThat(no.requiredSgpa()).isEqualByComparingTo("10.83");     // 10.825 rounds up
+        assertThat(no.maxCgpa()).isEqualByComparingTo("9.43");
+        GpaMath.DegreePlan done = GpaMath.targetPlan(new BigDecimal("2"), 147, 18, 3, List.of(20, 20), TEN);
+        assertThat(done.status()).isEqualTo(GpaMath.PlanStatus.SECURED);
+        assertThat(done.requiredSgpa().signum()).isLessThanOrEqualTo(0);
+    }
+
+    @Test
+    void requiredSgpaRoundsUpSoItIsEnough() {
+        GpaMath.DegreePlan p = GpaMath.targetPlan(new BigDecimal("8.794"), 0, 0, 1, List.of(20), TEN);
+        assertThat(p.requiredSgpa()).isEqualByComparingTo("8.80");
+    }
+
+    @Test
+    void degreePlanValidation() {
+        assertThatThrownBy(() -> GpaMath.targetPlan(new BigDecimal("8"), 10, 2, 3, List.of(), TEN))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> GpaMath.targetPlan(new BigDecimal("11"), 10, 2, 3, List.of(20), TEN))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> GpaMath.targetPlan(new BigDecimal("8"), 10, 2, 3, List.of(20, 0), TEN))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void exactPointsForATargetRoundUp() {
+        assertThat(GpaMath.requiredPoints(new BigDecimal("8.5"), 147, 18, 20)).isEqualTo(176); // 8.5 x 38 - 147
+        assertThat(GpaMath.pointsForSgpa(new BigDecimal("8.8"), 20)).isEqualTo(176);
+        assertThat(GpaMath.pointsForSgpa(new BigDecimal("8.81"), 20)).isEqualTo(177);          // 176.2 -> 177
+        assertThat(GpaMath.average(176, 20)).isEqualByComparingTo("8.80");
+        assertThat(GpaMath.average(0, 0)).isNull();
+    }
+
+    @Test
     void targetReachable() {
         // (8.5 * 38 - 8.17 * 18) / 20 = 8.797
         TargetResult r = GpaMath.target(new BigDecimal("8.5"), new BigDecimal("8.17"), 18, 20, TEN);

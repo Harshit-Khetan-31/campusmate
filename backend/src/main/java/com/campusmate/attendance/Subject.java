@@ -30,6 +30,12 @@ public class Subject {
     @Column(length = 120)
     private String faculty;
 
+    @Column(name = "component_of", length = 20)
+    private String componentOf;
+
+    @Column(length = 6)
+    private String part;
+
     protected Subject() {
     }
 
@@ -47,6 +53,12 @@ public class Subject {
     public String getName() { return name; }
     public int getCredits() { return credits; }
     public String getFaculty() { return faculty; }
+    public String getComponentOf() { return componentOf; }
+    public String getPart() { return part; }
+    public void setComponent(String componentOf, String part) {
+        this.componentOf = componentOf;
+        this.part = part;
+    }
     public void update(String name, int credits, String faculty) {
         this.name = name;
         this.credits = credits;

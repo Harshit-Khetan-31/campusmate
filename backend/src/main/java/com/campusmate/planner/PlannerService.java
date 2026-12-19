@@ -42,7 +42,17 @@ public class PlannerService {
         this.users = users;
     }
 
+    /** Plans against the clear percent (e.g. 85%) when the student has one, otherwise against their rule. */
     public PlannerResult daysOff(long userId, LocalDate from, LocalDate to) {
+        return daysOff(userId, from, to, null);
+    }
+
+    /**
+     * @param stayClear true: keep every subject at the clear percent or more (needs the student to have one);
+     *                  false: keep every subject at their rule (e.g. 75%, the condonation band is allowed);
+     *                  null: stay clear when the student has a clear percent, else the rule.
+     */
+    public PlannerResult daysOff(long userId, LocalDate from, LocalDate to, Boolean stayClear) {
         Map<DayOfWeek, List<PlannedClass>> tt = new EnumMap<>(DayOfWeek.class);
         slots.findByUserIdOrderByWeekdayAscStartTimeAsc(userId).forEach(s ->
                 tt.computeIfAbsent(s.getWeekday(), k -> new ArrayList<>()).add(new PlannedClass(s.getStartTime(), s.getSubjectCode())));
@@ -56,7 +66,9 @@ public class PlannerService {
                         records.findByUserId(userId).stream().map(r -> new AttendanceLedger.Mark(r.getSubjectCode(), r.getClassDate(), r.getSlotStart(), r.getStatus())).toList())
                 .forEach((code, c) -> current.put(code, new SkipPlanner.Counts(c.attended(), c.total())));
         try {
-            return SkipPlanner.plan(from, to, tt, off, current, users.threshold(userId));
+            Integer clear = users.clearPercent(userId);
+            boolean useClear = clear != null && (stayClear == null || stayClear);
+            return SkipPlanner.plan(from, to, tt, off, current, useClear ? clear : users.threshold(userId));
         } catch (IllegalArgumentException e) {
             throw new CampusMateException(ErrorCode.VALIDATION_FAILED, e.getMessage());
         }

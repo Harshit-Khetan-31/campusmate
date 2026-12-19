@@ -147,6 +147,10 @@ public class LlmChatEngine implements ChatEngine {
             case "upcoming_exams" -> tools.upcomingExams(userId);
             case "gpa" -> tools.gpa(userId);
             case "gpa_target" -> tools.gpaTarget(userId, new BigDecimal(a.path("targetCgpa").asText("0")), clamp(a.path("nextSemCredits").asInt(20), 1, 60));
+            case "marks_needed" -> tools.marksNeeded(userId, a.path("subjectCode").asText(""), a.path("grade").asText(""));
+            case "marks_plan" -> a.hasNonNull("targetSgpa")
+                    ? tools.marksPlan(userId, null, new BigDecimal(a.path("targetSgpa").asText("0")))
+                    : tools.marksPlan(userId, new BigDecimal(a.path("targetCgpa").asText("0")), null);
             case "pending_checkins" -> tools.pendingCheckins(userId);
             default -> throw new IllegalArgumentException("unknown tool " + name);
         };
@@ -195,6 +199,10 @@ public class LlmChatEngine implements ChatEngine {
         list.add(tool("upcoming_exams", "Upcoming exams with days left.", null));
         list.add(tool("gpa", "SGPA per semester and CGPA.", null));
         list.add(tool("gpa_target", "SGPA needed next semester for a target CGPA.", params("targetCgpa", "number", "nextSemCredits", "integer")));
+        list.add(tool("marks_needed", "End-semester exam marks needed in one subject of the current semester for a grade (O, A+, A, B+, B, C, P), given the internal marks.",
+                params("subjectCode", "string", "grade", "string")));
+        list.add(tool("marks_plan", "Cheapest grade per subject this semester to reach a target CGPA (targetCgpa) or SGPA (targetSgpa), with exam marks needed.",
+                params("targetCgpa", "number", "targetSgpa", "number")));
         list.add(tool("pending_checkins", "Past classes not yet marked as went/bunked/cancelled.", null));
         return list;
     }

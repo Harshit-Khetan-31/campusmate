@@ -119,4 +119,20 @@ class SkipPlannerTest {
         assertThatThrownBy(() -> SkipPlanner.plan(MON, MON.plusDays(200), TIMETABLE, Set.of(), Map.of(), 75))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+    @Test
+    void planningAgainstTheClearPercentGivesFewerOrEqualDaysOffThanTheRule() {
+        Map<DayOfWeek, List<PlannedClass>> week = new java.util.EnumMap<>(DayOfWeek.class);
+        for (DayOfWeek d : DayOfWeek.values()) {
+            week.put(d, List.of(new PlannedClass(NINE, "A")));
+        }
+        // 30 of 33 now; 7 upcoming classes of A. Attending all gives 37 of 40 = 92.5%.
+        Map<String, Counts> now = Map.of("A", new Counts(30, 33));
+        PlannerResult atRule = SkipPlanner.plan(MON, SUN, week, Set.of(), now, 75);
+        PlannerResult clear = SkipPlanner.plan(MON, SUN, week, Set.of(), now, 85);
+        // at 85%: slack = 100*37 - 85*40 = 300 -> 3 skips; at 75%: 3700 - 3000 = 700 -> 7 skips
+        assertThat(clear.perSubject().get(0).skipBudget()).isEqualTo(3);
+        assertThat(atRule.perSubject().get(0).skipBudget()).isEqualTo(7);
+        assertThat(clear.requiredPercent()).isEqualTo(85);
+        assertThat(clear.fullDaysOff().size()).isLessThanOrEqualTo(atRule.fullDaysOff().size());
+    }
 }

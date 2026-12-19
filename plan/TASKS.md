@@ -15,9 +15,11 @@ Time boxes assume starting ~19:30. Tick `[x]` when `scripts/check.sh` passes for
 
 ## GPA planning (full plan and open questions: plan/GPA-PLAN.md)
 - [x] **T9 PP grades (30 min)** PP/NP accepted for 0-credit pass/fail courses, never counted in SGPA/CGPA; PP with credits is a row error. *Done 2026-12-19: GpaMathTest + ImportGradesTest pass.*
-- [ ] **T10 Semester overview (90 min)** `GET /gpa` adds per-sem subjects, running CGPA, best sem; semester-scoped grade import (replace only the semesters in the file); grade-card UI.
-- [ ] **T11 Degree target planner (60 min)** required SGPA over the remaining semesters, max reachable / min guaranteed CGPA.
-- [ ] **T12 Marks needed per subject (3-4 h)** college rule table (not a trained model), checked against past marks; CIE import; exact per-subject SEE marks and cheapest grade plan. Needs the BMSCE regulation details first.
+- [x] **T10 Semester overview (90 min)** `GET /gpa` adds per-sem subjects, running CGPA, best sem; semester-scoped grade import (replace only the semesters in the file); grade-card UI. *Done 2026-12-19 (not pushed).*
+- [x] **T11 Degree target planner (60 min)** required SGPA over the remaining semesters, max reachable / min guaranteed CGPA. *Done 2026-12-19 (not pushed).*
+- [x] **T12 Marks needed per subject (3-4 h)** college rule table (not a trained model), checked against past marks; CIE import; exact per-subject SEE marks and cheapest grade plan. *Built 2026-12-19 with the typical 50 + 50 scheme as a placeholder: the student must enter their real BMSCE rules and run the past-results check before trusting it. Not pushed.*
+
+- [x] **T13 Attendance zones + integrated courses** clear >=85 / condonation 75 up to 85 / not eligible <75; theory and lab linked as parts of one course, weakest part decides; planner stays clear by default. *Built 2026-12-19 (boundary + brute-force tests, 20 ApiFlowIT on a throwaway DB). Not pushed.*
 
 ## ✂ Cut line (if it's past 04:30 and T4 isn't done)
 Drop in this order: GPA page → trend chart → Groq AI (keep rule-based chat) → 3D sections 3–5 (keep hero + features).

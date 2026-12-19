@@ -1,0 +1,59 @@
+{
+  "success": true,
+  "data": {
+    "semesters": [
+      {
+        "sem": 1,
+        "sgpa": 9.9,
+        "credits": 20,
+        "cgpaAfter": 9.9,
+        "subjects": [
+          {
+            "code": "25CS1ESIPP",
+            "credits": 4,
+            "grade": "O",
+            "points": 10
+          },
+          {
+            "code": "25MA1AECEN",
+            "credits": 1,
+            "grade": "A",
+            "points": 8
+          }
+        ],
+        "nonCredit": [
+          {
+            "code": "25MA1HSICE",
+            "grade": "PP"
+          }
+        ]
+      },
+      {
+        "sem": 2,
+        "sgpa": null,
+        "credits": 0,
+        "cgpaAfter": null,
+        "subjects": [],
+        "nonCredit": [
+          {
+            "code": "HS201",
+            "grade": "PP"
+          }
+        ]
+      }
+    ],
+    "cgpa": 9.9,
+    "totalCredits": 20,
+    "best": {
+      "sem": 1,
+      "sgpa": 9.9
+    },
+    "latestChange": null,
+    "settings": {
+      "totalSemesters": 8,
+      "plannedCredits": null,
+      "lastSemester": 2
+    }
+  },
+  "error": null
+}

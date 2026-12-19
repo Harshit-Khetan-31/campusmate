@@ -1,19 +1,25 @@
 package com.campusmate.attendance;
 
 import com.campusmate.attendance.AttendanceDtos.AttendanceSummary;
+import com.campusmate.attendance.AttendanceDtos.CoursePart;
+import com.campusmate.attendance.AttendanceDtos.IntegratedCourse;
 import com.campusmate.attendance.AttendanceDtos.Overall;
 import com.campusmate.attendance.AttendanceDtos.SubjectAttendance;
 import com.campusmate.attendance.AttendanceDtos.WhatIfResult;
 import com.campusmate.attendance.domain.AttendanceFigures;
 import com.campusmate.attendance.domain.AttendanceLedger;
 import com.campusmate.attendance.domain.AttendanceMath;
+import com.campusmate.attendance.domain.AttendanceStatus;
+import com.campusmate.attendance.domain.AttendanceZone;
 import com.campusmate.common.CampusMateException;
 import com.campusmate.common.ErrorCode;
 import com.campusmate.user.UserService;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -42,26 +48,111 @@ public class AttendanceService {
 
     public AttendanceSummary summary(long userId) {
         int p = users.threshold(userId);
+        Integer clear = users.clearPercent(userId);
         List<AttendanceBaseline> base = baselines.findByUserId(userId);
         List<AttendanceRecord> recs = records.findByUserId(userId);
         Map<String, AttendanceLedger.Counts> live = AttendanceLedger.liveCounts(toBaselines(base), toMarks(recs));
+        Map<String, Subject> meta = subjectMeta(userId);
         Map<String, String> names = subjectNames(userId);
+        Map<String, List<String>> partsOf = partsOf(meta);
 
         List<SubjectAttendance> list = new ArrayList<>();
         int sumA = 0;
         int sumT = 0;
         for (Map.Entry<String, AttendanceLedger.Counts> e : live.entrySet()) {
             AttendanceLedger.Counts c = e.getValue();
-            list.add(SubjectAttendance.of(e.getKey(), names.getOrDefault(e.getKey(), e.getKey()),
-                    AttendanceMath.evaluate(c.attended(), c.total(), p)));
+            list.add(dto(e.getKey(), names.getOrDefault(e.getKey(), e.getKey()), AttendanceMath.evaluate(c.attended(), c.total(), p),
+                    p, clear, meta.get(e.getKey()), partsOf));
             sumA += c.attended();
             sumT += c.total();
         }
         list.sort(Comparator.comparing(SubjectAttendance::subjectCode));
         AttendanceFigures all = AttendanceMath.evaluate(sumA, sumT, p);
         LocalDate asOf = latest(base, recs);
-        return new AttendanceSummary(asOf, checkins.pending(userId, base, recs, names).size(), p,
-                new Overall(sumA, sumT, all.percent(), all.status()), list);
+        return new AttendanceSummary(asOf, checkins.pending(userId, base, recs, names).size(), p, clear,
+                new Overall(sumA, sumT, all.percent(), all.status()), list, integrated(list, names));
+    }
+
+    /** All figures for one subject, plus the college bands when the student has them. */
+    private static SubjectAttendance dto(String code, String name, AttendanceFigures f, int floor, Integer clear, Subject meta,
+                                         Map<String, List<String>> partsOf) {
+        String course = meta == null ? null : meta.getComponentOf() != null ? meta.getComponentOf()
+                : partsOf.containsKey(code) ? code : null;
+        String part = meta == null ? null : meta.getPart();
+        if (clear == null) {
+            return new SubjectAttendance(code, name, f.attended(), f.total(), f.percent(), f.status(), f.canSkip(), f.mustAttend(),
+                    f.reachable(), null, null, null, true, course, part);
+        }
+        AttendanceMath.Recovery back = AttendanceMath.mustAttend(f.attended(), f.total(), clear);
+        return new SubjectAttendance(code, name, f.attended(), f.total(), f.percent(), f.status(), f.canSkip(), f.mustAttend(),
+                f.reachable(), AttendanceMath.zone(f.attended(), f.total(), floor, clear),
+                AttendanceMath.canSkip(f.attended(), f.total(), clear), back.classes(), back.reachable(), course, part);
+    }
+
+    /** Courses made of several parts (theory + lab): the weakest part decides. */
+    private static List<IntegratedCourse> integrated(List<SubjectAttendance> subjects, Map<String, String> names) {
+        Map<String, List<SubjectAttendance>> byCourse = new LinkedHashMap<>();
+        for (SubjectAttendance s : subjects) {
+            if (s.courseCode() != null && s.part() != null) {
+                byCourse.computeIfAbsent(s.courseCode(), k -> new ArrayList<>()).add(s);
+            }
+        }
+        List<IntegratedCourse> out = new ArrayList<>();
+        byCourse.forEach((course, parts) -> {
+            if (parts.size() < 2) {
+                return;
+            }
+            AttendanceStatus worst = parts.stream().map(SubjectAttendance::status).filter(x -> x != AttendanceStatus.NO_CLASSES)
+                    .max(Comparator.naturalOrder()).orElse(AttendanceStatus.NO_CLASSES);
+            boolean zones = parts.stream().allMatch(x -> x.zone() != null);
+            AttendanceZone zone = zones ? AttendanceZone.worst(parts.stream().map(SubjectAttendance::zone).toList()) : null;
+            SubjectAttendance weakest = parts.stream().filter(x -> x.percent() != null)
+                    .min(Comparator.comparing(SubjectAttendance::percent)).orElse(parts.get(0));
+            out.add(new IntegratedCourse(course, names.getOrDefault(course, course), worst, zone, weakest.subjectCode(),
+                    parts.stream().map(x -> new CoursePart(x.subjectCode(), x.subjectName(), x.part(), x.percent(), x.status(), x.zone())).toList()));
+        });
+        return List.copyOf(out);
+    }
+
+    /**
+     * Links a subject as the theory or lab part of another subject (or unlinks it). Both stay separate attendance
+     * figures, as the college counts each part on its own; the link only lets the app show the course as one.
+     */
+    @Transactional
+    public AttendanceSummary setComponent(long userId, String code, String componentOf, String part) {
+        Subject s = subjects.findByUserIdAndCode(userId, code.trim().toUpperCase(Locale.ROOT))
+                .orElseThrow(() -> new CampusMateException(ErrorCode.NOT_FOUND, "No subject " + code + "."));
+        String oldParent = s.getComponentOf();
+        if (componentOf == null || componentOf.isBlank()) {
+            s.setComponent(null, null);
+        } else {
+            String parentCode = componentOf.trim().toUpperCase(Locale.ROOT);
+            if (parentCode.equals(s.getCode())) {
+                throw new CampusMateException(ErrorCode.VALIDATION_FAILED, "A subject cannot be a part of itself.");
+            }
+            Subject parent = subjects.findByUserIdAndCode(userId, parentCode)
+                    .orElseThrow(() -> new CampusMateException(ErrorCode.NOT_FOUND, "No subject " + componentOf + " to link to."));
+            if (parent.getComponentOf() != null) {
+                throw new CampusMateException(ErrorCode.VALIDATION_FAILED, parent.getCode() + " is already a part of "
+                        + parent.getComponentOf() + ". Link to the main subject instead.");
+            }
+            if (!subjects.findByUserIdAndComponentOf(userId, s.getCode()).isEmpty()) {
+                throw new CampusMateException(ErrorCode.VALIDATION_FAILED, s.getCode() + " already has parts of its own, so it cannot be a part of another subject.");
+            }
+            String mine = part == null || part.isBlank() ? "LAB" : part;
+            s.setComponent(parent.getCode(), mine);
+            if (parent.getPart() == null) {
+                parent.setComponent(null, "LAB".equals(mine) ? "THEORY" : "LAB");
+            }
+        }
+        // a main subject with no parts left is a plain subject again
+        if (oldParent != null && !oldParent.equals(s.getComponentOf())) {
+            subjects.flush();
+            if (subjects.findByUserIdAndComponentOf(userId, oldParent).isEmpty()) {
+                subjects.findByUserIdAndCode(userId, oldParent).ifPresent(o -> o.setComponent(null, null));
+            }
+        }
+        return summary(userId);
     }
 
     public SubjectAttendance subject(long userId, String code) {
@@ -73,8 +164,25 @@ public class AttendanceService {
 
     public WhatIfResult whatIf(long userId, String code, int attendNext, int missNext) {
         SubjectAttendance before = subject(userId, code);
-        AttendanceFigures after = AttendanceMath.whatIf(before.attended(), before.total(), attendNext, missNext, users.threshold(userId));
-        return new WhatIfResult(before, SubjectAttendance.of(before.subjectCode(), before.subjectName(), after));
+        int p = users.threshold(userId);
+        AttendanceFigures after = AttendanceMath.whatIf(before.attended(), before.total(), attendNext, missNext, p);
+        Map<String, Subject> meta = subjectMeta(userId);
+        return new WhatIfResult(before, dto(before.subjectCode(), before.subjectName(), after, p, users.clearPercent(userId),
+                meta.get(before.subjectCode()), partsOf(meta)));
+    }
+
+    private Map<String, Subject> subjectMeta(long userId) {
+        Map<String, Subject> meta = new LinkedHashMap<>();
+        subjects.findByUserIdOrderByCode(userId).forEach(x -> meta.put(x.getCode(), x));
+        return meta;
+    }
+
+    /** Main subject code -> codes of its parts. */
+    private static Map<String, List<String>> partsOf(Map<String, Subject> meta) {
+        Map<String, List<String>> parts = new LinkedHashMap<>();
+        meta.values().stream().filter(x -> x.getComponentOf() != null)
+                .forEach(x -> parts.computeIfAbsent(x.getComponentOf(), k -> new ArrayList<>()).add(x.getCode()));
+        return parts;
     }
 
     Map<String, String> subjectNames(long userId) {

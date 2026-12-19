@@ -13,7 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class PlannerController {
 
-    public record DaysOffRequest(@NotNull LocalDate from, @NotNull LocalDate to) {
+    /** stayClear: leave out to stay clear when your college has a clear band; false to plan against your rule only. */
+    public record DaysOffRequest(@NotNull LocalDate from, @NotNull LocalDate to, Boolean stayClear) {
     }
 
     private final PlannerService planner;
@@ -24,6 +25,6 @@ public class PlannerController {
 
     @PostMapping("/planner/days-off")
     public ApiResponse<PlannerResult> daysOff(@Valid @RequestBody DaysOffRequest r) {
-        return ApiResponse.ok(planner.daysOff(CurrentUser.id(), r.from(), r.to()));
+        return ApiResponse.ok(planner.daysOff(CurrentUser.id(), r.from(), r.to(), r.stayClear()));
     }
 }

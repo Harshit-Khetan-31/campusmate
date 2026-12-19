@@ -1,29 +1,42 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { planDaysOff } from '../../api/endpoints'
+import { useAuth } from '../../auth/useAuth'
 import { Btn, ErrorBox, Label, MateSays, Panel, Title, fmtDate, hhmm } from '../../components/ui'
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x }
 
 export default function PlannerPage() {
+  const { user } = useAuth()
+  const clear = user?.clearPercent ?? null
+  const [stayClear, setStayClear] = useState(true)
   const tomorrow = addDays(new Date(), 1)
   const [from, setFrom] = useState(iso(tomorrow))
   const [to, setTo] = useState(iso(addDays(tomorrow, 13)))
-  const plan = useMutation({ mutationFn: () => planDaysOff(from, to) })
+  const plan = useMutation({ mutationFn: () => planDaysOff(from, to, clear === null ? undefined : stayClear) })
   const preset = (days: number) => { setFrom(iso(tomorrow)); setTo(iso(addDays(tomorrow, days - 1))) }
   const r = plan.data
   const field = 'min-h-11 rounded-sm border-2 border-chalk/40 bg-board-dark/60 px-3 text-chalk [color-scheme:dark] focus:border-chalk-yellow focus:outline-none'
 
   return (
     <div className="grid gap-6">
-      <Title sub="Which days can you take fully off and still stay at your rule in every subject?">Bunk planner</Title>
+      <Title sub={clear !== null && stayClear ? `Which days can you take fully off and still stay clear (${clear}% or more) in every subject?` : 'Which days can you take fully off and still stay at your rule in every subject?'}>Bunk planner</Title>
       <Panel className="grid gap-4">
         <div className="flex flex-wrap gap-2">
           <Btn onClick={() => preset(7)}>Next 7 days</Btn>
           <Btn onClick={() => preset(14)}>Next 2 weeks</Btn>
           <Btn onClick={() => preset(30)}>Next month</Btn>
         </div>
+        {clear !== null && (
+          <fieldset className="grid gap-1 font-hand text-lg">
+            <legend className="text-chalk-dim">Plan to stay</legend>
+            <label className="flex min-h-11 items-center gap-3"><input type="radio" name="stay" className="h-5 w-5 accent-[#F1C84B]" checked={stayClear} onChange={() => setStayClear(true)} />
+              Clear: {clear}% or more in every subject (no condonation needed)</label>
+            <label className="flex min-h-11 items-center gap-3"><input type="radio" name="stay" className="h-5 w-5 accent-[#F1C84B]" checked={!stayClear} onChange={() => setStayClear(false)} />
+              Just at {user?.thresholdPercent}%: more days off, but below {clear}% you would have to apply for condonation</label>
+          </fieldset>
+        )}
         <div className="flex flex-wrap items-end gap-4">
           <label className="font-hand">From<br /><input type="date" className={field} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
           <label className="font-hand">To<br /><input type="date" className={field} value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
@@ -69,7 +82,7 @@ export default function PlannerPage() {
                 ))}
               </tbody>
             </table>
-            <p className="mt-4 text-sm text-chalk-dim">{r.note}</p>
+            <p className="mt-4 text-sm text-chalk-dim">Planned to keep every subject at {r.requiredPercent}% or more. {r.note}</p>
           </Panel>
         </>
       )}

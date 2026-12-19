@@ -45,7 +45,7 @@ export default function AppShell() {
         </nav>
         <div className="mt-auto border-t chalk-line p-4">
           <div className="font-hand text-lg">{user.name}</div>
-          <div className="text-xs text-chalk-dim">{user.demo ? 'Demo account with sample data' : user.email} · rule {user.thresholdPercent}%</div>
+          <div className="text-xs text-chalk-dim">{user.demo ? 'Demo account with sample data' : user.email} · rule {user.thresholdPercent}%{user.clearPercent ? `, clear at ${user.clearPercent}%+` : ''}</div>
           <div className="mt-3 flex flex-col items-start gap-1 text-sm">
             <Link to="/app/data" className="text-chalk-dim hover:text-chalk">Your data and attendance rule</Link>
             <button onClick={signOut} className="text-chalk-dim hover:text-chalk">Sign out</button>

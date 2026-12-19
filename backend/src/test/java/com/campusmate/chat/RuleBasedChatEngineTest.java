@@ -20,6 +20,14 @@ import com.campusmate.attendance.domain.AttendanceMath;
 import com.campusmate.attendance.domain.AttendanceStatus;
 import com.campusmate.chat.ChatDtos.ChatReply;
 import com.campusmate.deadline.DeadlineService.DeadlineDto;
+import com.campusmate.gpa.MarksService.LadderDto;
+import com.campusmate.gpa.MarksService.MarkDto;
+import com.campusmate.gpa.MarksService.MarksDto;
+import com.campusmate.gpa.MarksService.MarksPlanDto;
+import com.campusmate.gpa.MarksService.MarksSemesterDto;
+import com.campusmate.gpa.MarksService.NeededDto;
+import com.campusmate.gpa.MarksService.PlannedSubjectDto;
+import java.math.BigDecimal;
 import com.campusmate.timetable.Kind;
 import com.campusmate.timetable.TimetableService;
 import com.campusmate.timetable.TimetableService.ClassItem;
@@ -158,5 +166,76 @@ class RuleBasedChatEngineTest {
                 assertThat(r.reply()).doesNotContain("guaranteed").doesNotContain("100% sure");
             }
         }
+    }
+    // ---------------------------------------------------------------- marks needed
+
+    private void withMarks() {
+        when(tools.marks(anyLong())).thenReturn(new MarksDto(List.of(new MarksSemesterDto(3, List.of(
+                new MarkDto("CS301", "DBMS", 4, 42, 50, null, null),
+                new MarkDto("CS302", "Operating Systems", 4, 38, 50, null, null)))), 3));
+    }
+
+    @Test
+    void howMuchDoINeedForAPlusAnswersWithExamMarks() {
+        withMarks();
+        when(tools.marksNeeded(1L, "CS301", "A+")).thenReturn(new NeededDto("CS301", "DBMS", 3, "A+", "NEEDED", 75, 100, 42, 50,
+                List.of(new LadderDto("A+", "NEEDED", 75)), false));
+        ChatReply r = mate.reply(1L, "how much do I need in dbms for an A+?");
+        assertThat(r.toolsUsed()).containsExactly("marks_needed");
+        assertThat(r.reply()).contains("A+").contains("DBMS").contains("75 out of 100").contains("42/50");
+        assertThat(r.reply()).contains("estimate");
+        assertThat(EMOJI.matcher(r.reply()).find()).isFalse();
+    }
+
+    @Test
+    void outOfReachGradeIsSaidHonestlyWithTheBestPossible() {
+        withMarks();
+        when(tools.marksNeeded(1L, "CS302", "O")).thenReturn(new NeededDto("CS302", "Operating Systems", 3, "O", "NOT_REACHABLE", 0,
+                100, 38, 50, List.of(new LadderDto("O", "NOT_REACHABLE", 0), new LadderDto("A+", "NOT_REACHABLE", 0),
+                new LadderDto("A", "NEEDED", 90)), true));
+        ChatReply r = mate.reply(1L, "marks needed in cs302 for o");
+        assertThat(r.mood()).isEqualTo("honest");
+        assertThat(r.reply()).contains("out of reach").contains("best you can still get is A");
+    }
+
+    @Test
+    void marksForATargetCgpaGivesTheCheapestPlan() {
+        withMarks();
+        when(tools.marksPlan(1L, new BigDecimal("8.5"), null)).thenReturn(new MarksPlanDto("PLAN", 3, new BigDecimal("8.65"),
+                new BigDecimal("8.75"), new BigDecimal("8.60"), new BigDecimal("9.10"), new BigDecimal("8.90"), 8, 100, 154,
+                new BigDecimal("77.0"), List.of(
+                new PlannedSubjectDto("CS301", "DBMS", 4, 42, 50, "A+", 9, "NEEDED", 75, false, false, false, false, List.of()),
+                new PlannedSubjectDto("CS302", "Operating Systems", 4, 38, 50, "A", 8, "NEEDED", 79, false, false, false, false, List.of())),
+                "Typical", false));
+        ChatReply r = mate.reply(1L, "what marks do I need for 8.5 cgpa");
+        assertThat(r.toolsUsed()).containsExactly("marks_plan");
+        assertThat(r.reply()).contains("8.65 SGPA").contains("DBMS A+ (75/100)").contains("77.0%").contains("typical 50 + 50");
+    }
+
+    @Test
+    void ordinaryNeedSentencesAreNotMistakenForMarksQuestions() {
+        ChatReply r = mate.reply(1L, "I need a break, what's pending?");
+        assertThat(r.toolsUsed()).doesNotContain("marks_needed", "marks_plan");
+        when(tools.gpa(anyLong())).thenReturn(new com.campusmate.gpa.GpaService.GpaDto(List.of(), null, 0, null, null, null));
+        ChatReply g = mate.reply(1L, "what SGPA do I need for 8.5?");
+        assertThat(g.toolsUsed()).contains("gpa").doesNotContain("marks_needed", "marks_plan");
+    }
+    // ---------------------------------------------------------------- the college's attendance bands
+
+    @Test
+    void whenTheCollegeHasAClearBandMateSaysWhichBandTheStudentIsIn() {
+        SubjectAttendance inBand = new SubjectAttendance("CS301", "DBMS", 31, 40, 77.5, AttendanceStatus.WARNING, 1, 0, true,
+                com.campusmate.attendance.domain.AttendanceZone.CONDONATION, 0, 17, true, null, null);
+        when(tools.attendanceSummary(anyLong())).thenReturn(new AttendanceSummary(TODAY.minusDays(1), 0, 75, 85,
+                new Overall(31, 40, 77.5, AttendanceStatus.WARNING), List.of(inBand), List.of()));
+        ChatReply r = mate.reply(1L, "can I bunk dbms?");
+        assertThat(r.reply()).contains("below 85%").contains("at least 75%").contains("HOD's condonation").contains("next 17").contains("85% or more");
+        assertThat(EMOJI.matcher(r.reply()).find()).isFalse();
+    }
+
+    @Test
+    void withoutAClearBandTheAnswersStayAsBefore() {
+        ChatReply r = mate.reply(1L, "can I bunk dbms?");
+        assertThat(r.reply()).doesNotContain("condonation").doesNotContain("band");
     }
 }

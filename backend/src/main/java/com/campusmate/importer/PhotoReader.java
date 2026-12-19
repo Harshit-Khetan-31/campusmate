@@ -37,7 +37,7 @@ public class PhotoReader {
     public static final int MAX_BYTES = 5 * 1024 * 1024;
     static final int MAX_ROWS = 300;
     static final Set<ImportType> READABLE = Set.of(ImportType.SUBJECTS, ImportType.TIMETABLE, ImportType.ATTENDANCE_SUMMARY,
-            ImportType.DEADLINES, ImportType.EXAMS, ImportType.HOLIDAYS, ImportType.GRADES);
+            ImportType.DEADLINES, ImportType.EXAMS, ImportType.HOLIDAYS, ImportType.GRADES, ImportType.MARKS);
     private static final Logger log = LoggerFactory.getLogger(PhotoReader.class);
 
     private final ObjectMapper json;
@@ -107,6 +107,7 @@ public class PhotoReader {
                 about anything unclear, or empty>"}.
                 Formats: weekday = MONDAY..SUNDAY; times = HH:mm 24-hour; dates = YYYY-MM-DD; numbers = digits only; \
                 subject_code = the course code as written (e.g. CS301); kind = LECTURE, LAB or TUTORIAL; \
+                cie_obtained, cie_max, see_raw = marks as written (digits only, leave see_raw empty if the exam is not over); \
                 grade = the letter grade as written (O, A+, A, B+, B, C, P, F, or PP / NP for 0-credit pass/fail courses).
                 Types and their columns:
                 """);
@@ -123,7 +124,7 @@ public class PhotoReader {
 
     static List<String> columns(ImportType t) {
         List<String> c = new ArrayList<>(t.required());
-        c.addAll(t.optional());
+        t.optional().stream().filter(x -> !x.equals("component_of") && !x.equals("part")).forEach(c::add);  // set by the student, never read from a photo
         return c;
     }
 
