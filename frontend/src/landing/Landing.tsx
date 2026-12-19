@@ -154,32 +154,106 @@ function Doodle({ title, sub, d }: { title: string; sub: string; d: string[] }) 
   )
 }
 
+/**
+ * The classroom around the board at the end of the story: painted-light look (no outlines, gradients for light and
+ * shadow, perspective floor, window light). Gradients only, no blur filters, so scaling it on scroll stays cheap.
+ */
 function Room() {
+  const planks = Array.from({ length: 23 }, (_, i) => -1100 + i * 170)
   return (
     <svg className="room" data-k="room" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <defs>
-        <linearGradient id="lwall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#EFE5D0" /><stop offset="1" stopColor="#DCCDAE" /></linearGradient>
-        <linearGradient id="lsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FBEFD2" /><stop offset="1" stopColor="#F2D49A" /></linearGradient>
-        <linearGradient id="lbeam" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FFF3D6" stopOpacity=".55" /><stop offset="1" stopColor="#FFF3D6" stopOpacity="0" /></linearGradient>
-        <clipPath id="lwin"><rect x="56" y="146" width="248" height="368" /></clipPath>
+        <linearGradient id="rWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#CFC6B6" /><stop offset=".25" stopColor="#E4DCCD" /><stop offset="1" stopColor="#D6CBB7" /></linearGradient>
+        <linearGradient id="rDado" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7F8C7A" /><stop offset="1" stopColor="#66725F" /></linearGradient>
+        <linearGradient id="rRail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F4EFE6" /><stop offset="1" stopColor="#B9B2A4" /></linearGradient>
+        <linearGradient id="rFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#6E5038" /><stop offset="1" stopColor="#3E2B1E" /></linearGradient>
+        <linearGradient id="rSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#BFD6E2" /><stop offset=".65" stopColor="#E9E4D4" /><stop offset="1" stopColor="#F3E3C4" /></linearGradient>
+        <linearGradient id="rFrame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#F6F2EA" /><stop offset="1" stopColor="#CFC8BB" /></linearGradient>
+        <linearGradient id="rSun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FFF1CF" stopOpacity=".3" /><stop offset="1" stopColor="#FFF1CF" stopOpacity="0" /></linearGradient>
+        <linearGradient id="rSunFloor" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#FFE2A8" stopOpacity=".32" /><stop offset="1" stopColor="#FFE2A8" stopOpacity="0" /></linearGradient>
+        <linearGradient id="rDoor" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#6B4A33" /><stop offset=".5" stopColor="#7C573C" /><stop offset="1" stopColor="#5E412D" /></linearGradient>
+        <linearGradient id="rPanel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5A3E2A" /><stop offset="1" stopColor="#80593D" /></linearGradient>
+        <linearGradient id="rCork" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#B88E62" /><stop offset="1" stopColor="#9A7149" /></linearGradient>
+        <linearGradient id="rAlu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#D9DCDF" /><stop offset="1" stopColor="#8F9499" /></linearGradient>
+        <linearGradient id="rDeskTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#9A7452" /><stop offset="1" stopColor="#7A5839" /></linearGradient>
+        <linearGradient id="rDeskFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#5C412C" /><stop offset="1" stopColor="#3F2C1E" /></linearGradient>
+        <linearGradient id="rMetal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#2E2F31" /><stop offset=".5" stopColor="#6B6E72" /><stop offset="1" stopColor="#2E2F31" /></linearGradient>
+        <radialGradient id="rFace" cx=".45" cy=".4" r=".7"><stop offset="0" stopColor="#FFFFFF" /><stop offset="1" stopColor="#E3DED3" /></radialGradient>
+        <radialGradient id="rShadow" cx=".5" cy=".5" r=".5"><stop offset="0" stopColor="#000" stopOpacity=".35" /><stop offset="1" stopColor="#000" stopOpacity="0" /></radialGradient>
+        <radialGradient id="rTree" cx=".5" cy=".5" r=".5"><stop offset="0" stopColor="#7E9466" /><stop offset="1" stopColor="#7E9466" stopOpacity="0" /></radialGradient>
+        <radialGradient id="rVignette" cx=".5" cy=".42" r=".75"><stop offset=".55" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#1A120B" stopOpacity=".55" /></radialGradient>
+        <linearGradient id="rCeiling" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3A3127" stopOpacity=".45" /><stop offset="1" stopColor="#3A3127" stopOpacity="0" /></linearGradient>
+        <clipPath id="rGlass"><rect x="70" y="150" width="236" height="356" /></clipPath>
+        <clipPath id="rFloorClip"><rect y="760" width="1600" height="140" /></clipPath>
       </defs>
-      <rect width="1600" height="900" fill="url(#lwall)" />
-      <rect y="600" width="1600" height="160" fill="#D3BE98" /><rect y="600" width="1600" height="6" fill="#B79D73" />
-      <rect x="40" y="130" width="280" height="400" fill="#7A5233" /><rect x="56" y="146" width="248" height="368" fill="url(#lsky)" />
-      <g clipPath="url(#lwin)" fill="#7FA35B" stroke="#3B2716" strokeWidth="2"><circle cx="110" cy="470" r="60" /><circle cx="190" cy="490" r="50" /><circle cx="270" cy="460" r="58" /></g>
-      <rect x="176" y="146" width="8" height="368" fill="#7A5233" /><rect x="56" y="326" width="248" height="8" fill="#7A5233" /><rect x="30" y="526" width="300" height="16" fill="#86603D" />
-      <polygon points="304,150 304,520 980,900 560,900" fill="url(#lbeam)" />
-      <g transform="translate(1290,170)"><circle r="44" fill="#FBF5EA" stroke="#3B2716" strokeWidth="5" /><line x1="0" y1="0" x2="0" y2="-30" stroke="#3B2716" strokeWidth="4" strokeLinecap="round" /><line x1="0" y1="0" x2="-20" y2="-12" stroke="#3B2716" strokeWidth="5" strokeLinecap="round" /><circle r="4" fill="#C8553D" /></g>
-      <rect x="1170" y="270" width="240" height="180" fill="#B88A5A" stroke="#6E4A2D" strokeWidth="8" />
-      <rect x="1190" y="290" width="70" height="90" fill="#FBF5EA" transform="rotate(-4 1225 335)" /><rect x="1280" y="300" width="100" height="64" fill="#F6E3A8" transform="rotate(3 1330 332)" /><rect x="1260" y="378" width="80" height="58" fill="#FBF5EA" transform="rotate(-2 1300 407)" />
-      <rect x="1440" y="290" width="140" height="470" fill="#7A5233" stroke="#3B2716" strokeWidth="4" /><rect x="1458" y="310" width="104" height="180" fill="#86603D" stroke="#3B2716" strokeWidth="2" /><circle cx="1462" cy="540" r="8" fill="#F1C84B" stroke="#3B2716" strokeWidth="2" />
-      <rect y="760" width="1600" height="140" fill="#B48A5E" />
-      <g stroke="#9C7448" strokeWidth="2">{Array.from({ length: 9 }, (_, i) => <line key={i} x1="0" y1={775 + i * 16} x2="1600" y2={775 + i * 16} />)}</g>
-      <g fill="#9C6B43" stroke="#3B2716" strokeWidth="3">
-        <rect x="560" y="690" width="480" height="40" /><rect x="580" y="730" width="440" height="60" fill="#86603D" />
-        <rect x="60" y="780" width="380" height="28" /><rect x="80" y="808" width="16" height="100" /><rect x="404" y="808" width="16" height="100" />
-        <rect x="1160" y="780" width="380" height="28" /><rect x="1180" y="808" width="16" height="100" /><rect x="1504" y="808" width="16" height="100" />
+
+      <rect width="1600" height="900" fill="url(#rWall)" />
+      <rect width="1600" height="160" fill="url(#rCeiling)" />
+      <rect y="600" width="1600" height="160" fill="url(#rDado)" />
+      <rect y="592" width="1600" height="12" fill="url(#rRail)" />
+      <rect y="748" width="1600" height="14" fill="#2F241B" />
+
+      <g clipPath="url(#rFloorClip)">
+        <rect y="760" width="1600" height="140" fill="url(#rFloor)" />
+        <g stroke="#2A1D13" strokeOpacity=".45" strokeWidth="2">
+          {planks.map((x) => <line key={x} x1={800 + (x - 800) * 0.35} y1="760" x2={x} y2="900" />)}
+          <line x1="0" y1="792" x2="1600" y2="792" strokeOpacity=".25" /><line x1="0" y1="836" x2="1600" y2="836" strokeOpacity=".2" />
+        </g>
+        <polygon points="300,760 700,760 1150,900 420,900" fill="url(#rSunFloor)" />
       </g>
+
+      <rect x="52" y="132" width="272" height="392" rx="3" fill="url(#rFrame)" />
+      <rect x="70" y="150" width="236" height="356" fill="url(#rSky)" />
+      <g clipPath="url(#rGlass)">
+        <ellipse cx="120" cy="470" rx="110" ry="90" fill="url(#rTree)" /><ellipse cx="250" cy="455" rx="120" ry="100" fill="url(#rTree)" />
+        <rect x="70" y="150" width="236" height="356" fill="#FFFFFF" opacity=".08" />
+        <polygon points="70,150 160,150 70,330" fill="#FFFFFF" opacity=".18" />
+      </g>
+      <rect x="184" y="150" width="8" height="356" fill="url(#rFrame)" /><rect x="70" y="324" width="236" height="8" fill="url(#rFrame)" />
+      <rect x="40" y="520" width="296" height="14" rx="2" fill="#EEE8DD" /><rect x="40" y="534" width="296" height="10" fill="#000" opacity=".12" />
+      <polygon points="324,140 324,524 1000,900 560,900" fill="url(#rSun)" />
+
+      <ellipse cx="1517" cy="168" rx="56" ry="54" fill="url(#rShadow)" />
+      <g transform="translate(1512,158)">
+        <circle r="48" fill="#2B2B2B" /><circle r="43" fill="url(#rFace)" />
+        {Array.from({ length: 12 }, (_, i) => <rect key={i} x="-1.5" y="-40" width="3" height={i % 3 === 0 ? 9 : 5} fill="#3A3A3A" transform={`rotate(${i * 30})`} />)}
+        <rect x="-2" y="-26" width="4" height="28" rx="2" fill="#222" transform="rotate(-60)" /><rect x="-1.5" y="-36" width="3" height="38" rx="1.5" fill="#222" transform="rotate(10)" />
+        <rect x="-0.6" y="-38" width="1.2" height="44" fill="#B23A2B" transform="rotate(140)" /><circle r="3.5" fill="#222" />
+      </g>
+
+      <rect x="1166" y="268" width="252" height="190" fill="#000" opacity=".16" transform="translate(6,8)" />
+      <rect x="1160" y="262" width="252" height="190" fill="url(#rAlu)" /><rect x="1168" y="270" width="236" height="174" fill="url(#rCork)" />
+      <g>
+        <rect x="1188" y="290" width="70" height="92" fill="#000" opacity=".15" transform="rotate(-4 1225 335) translate(3,4)" />
+        <rect x="1188" y="290" width="70" height="92" fill="#F7F4EE" transform="rotate(-4 1225 335)" />
+        <rect x="1280" y="298" width="100" height="64" fill="#000" opacity=".15" transform="rotate(3 1330 330) translate(3,4)" />
+        <rect x="1280" y="298" width="100" height="64" fill="#EFE3B8" transform="rotate(3 1330 330)" />
+        <rect x="1262" y="376" width="80" height="56" fill="#000" opacity=".15" transform="rotate(-2 1300 404) translate(3,4)" />
+        <rect x="1262" y="376" width="80" height="56" fill="#F7F4EE" transform="rotate(-2 1300 404)" />
+        <g fill="#9AA3A8" opacity=".6"><rect x="1196" y="306" width="50" height="3" /><rect x="1196" y="316" width="42" height="3" /><rect x="1292" y="314" width="70" height="3" /><rect x="1292" y="324" width="56" height="3" /></g>
+        <circle cx="1224" cy="294" r="4" fill="#B23A2B" /><circle cx="1330" cy="302" r="4" fill="#2F5F8A" /><circle cx="1302" cy="380" r="4" fill="#3F7A4A" />
+      </g>
+
+      <rect x="1428" y="278" width="168" height="484" fill="#E9E3D8" />
+      <rect x="1442" y="292" width="140" height="470" fill="url(#rDoor)" />
+      <rect x="1460" y="312" width="104" height="170" fill="url(#rPanel)" /><rect x="1460" y="512" width="104" height="210" fill="url(#rPanel)" />
+      <rect x="1462" y="314" width="100" height="166" fill="none" stroke="#9A7556" strokeOpacity=".35" strokeWidth="2" />
+      <rect x="1462" y="514" width="100" height="206" fill="none" stroke="#9A7556" strokeOpacity=".35" strokeWidth="2" />
+      <rect x="1452" y="530" width="10" height="34" rx="3" fill="url(#rMetal)" /><rect x="1448" y="540" width="22" height="7" rx="3" fill="#B9BDC1" />
+
+      <ellipse cx="800" cy="812" rx="300" ry="26" fill="url(#rShadow)" />
+      <polygon points="575,690 1025,690 1060,724 540,724" fill="url(#rDeskTop)" />
+      <rect x="540" y="724" width="520" height="12" fill="#4B3424" />
+      <rect x="560" y="736" width="480" height="72" fill="url(#rDeskFront)" />
+      <rect x="560" y="736" width="480" height="4" fill="#000" opacity=".25" />
+
+      <ellipse cx="250" cy="900" rx="260" ry="30" fill="url(#rShadow)" /><ellipse cx="1350" cy="900" rx="260" ry="30" fill="url(#rShadow)" />
+      <polygon points="70,782 430,782 452,808 48,808" fill="url(#rDeskTop)" /><rect x="48" y="808" width="404" height="10" fill="#4B3424" />
+      <rect x="78" y="818" width="10" height="90" fill="url(#rMetal)" /><rect x="412" y="818" width="10" height="90" fill="url(#rMetal)" />
+      <polygon points="1170,782 1530,782 1552,808 1148,808" fill="url(#rDeskTop)" /><rect x="1148" y="808" width="404" height="10" fill="#4B3424" />
+      <rect x="1178" y="818" width="10" height="90" fill="url(#rMetal)" /><rect x="1512" y="818" width="10" height="90" fill="url(#rMetal)" />
+
+      <rect width="1600" height="900" fill="url(#rVignette)" />
     </svg>
   )
 }

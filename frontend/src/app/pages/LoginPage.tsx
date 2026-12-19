@@ -4,7 +4,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ApiFailure, wakeServer } from '../../api/client'
 import { demoLogin, login, register } from '../../api/endpoints'
 import { useAuth } from '../../auth/useAuth'
-import { Btn, MateSays } from '../../components/ui'
+import { Btn } from '../../components/ui'
+import { LoginMate } from '../LoginMate'
 
 export default function LoginPage({ register: isRegister = false }: { register?: boolean }) {
   const { signIn } = useAuth()
@@ -13,6 +14,8 @@ export default function LoginPage({ register: isRegister = false }: { register?:
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   useEffect(wakeServer, [])
+  const [focus, setFocus] = useState<'name' | 'email' | 'password' | null>(null)
+  const [show, setShow] = useState(false)
 
   const submit = useMutation({
     mutationFn: () => (isRegister ? register(name, email, password) : login(email, password)),
@@ -29,28 +32,47 @@ export default function LoginPage({ register: isRegister = false }: { register?:
     },
   })
   const err = submit.error instanceof ApiFailure ? submit.error : null
+  const look = focus === 'email' ? email.length / 30 : focus === 'name' ? name.length / 30 : 0.5
+  const line = submit.isPending ? 'Opening your board...'
+    : submit.error ? 'Hmm, that did not work. Check the details and try again?'
+      : focus === 'password' ? (show ? 'Okay, peeking. Only this once.' : 'Not looking, promise.')
+        : focus === 'email' && email ? (email.includes('@') ? 'Looks like a proper email.' : 'Keep going...')
+          : focus === 'name' && name ? `Nice to meet you, ${name.split(' ')[0]}.`
+            : isRegister ? 'New here? Make an account, and your data stays yours.' : 'Welcome back. Log in and I\'ll pull up your board.'
 
   const field = 'mt-1 min-h-12 w-full rounded-sm border-2 border-chalk/40 bg-board-dark/60 px-4 text-base text-chalk focus:border-chalk-yellow focus:outline-none'
   return (
     <main className="mx-auto grid min-h-screen max-w-md content-center gap-8 px-5 py-10">
       <Link to="/" className="chalk-rough font-chalk text-4xl font-bold">CampusMate</Link>
-      <MateSays mood="chill">
-        {isRegister ? 'New here? Make an account, and your data stays yours.' : 'Welcome back. Log in and I\'ll pull up your board.'}
-      </MateSays>
+      <div className="flex items-center gap-4">
+        <LoginMate look={look} cover={focus === 'password'} peek={show} sad={!!submit.error && !submit.isPending} />
+        <p key={line} className="animate-[fadein_.3s_ease-out] font-hand text-xl leading-snug md:text-2xl" aria-live="polite">{line}</p>
+      </div>
       <form className="chalk-panel grid gap-4 p-6" onSubmit={(e) => { e.preventDefault(); submit.mutate() }}>
         {isRegister && (
           <label className="font-hand text-lg">Your name
-            <input className={field} value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} autoComplete="name" />
+            <input className={field} value={name} onChange={(e) => setName(e.target.value)} onFocus={() => setFocus('name')} onBlur={() => setFocus(null)} required maxLength={100} autoComplete="name" />
             {err?.fields.name && <span className="text-sm text-chalk-red">{err.fields.name}</span>}
           </label>
         )}
         <label className="font-hand text-lg">Email
-          <input className={field} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+          <input className={field} type="email" value={email} onChange={(e) => setEmail(e.target.value)} onFocus={() => setFocus('email')} onBlur={() => setFocus(null)} required autoComplete="email" />
           {err?.fields.email && <span className="text-sm text-chalk-red">{err.fields.email}</span>}
         </label>
         <label className="font-hand text-lg">Password
-          <input className={field} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required
-            minLength={isRegister ? 8 : undefined} autoComplete={isRegister ? 'new-password' : 'current-password'} />
+          <span className="relative block">
+            <input className={`${field} pr-20`} type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} required
+              onFocus={() => setFocus('password')} onBlur={() => setFocus(null)}
+              minLength={isRegister ? 8 : undefined} autoComplete={isRegister ? 'new-password' : 'current-password'} />
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setShow((v) => !v)}
+              className="absolute top-1/2 right-2 min-h-10 -translate-y-1/2 px-3 font-ui text-sm text-chalk-dim hover:text-chalk"
+              aria-label={show ? 'Hide password' : 'Show password'}>{show ? 'Hide' : 'Show'}</button>
+          </span>
+          {isRegister && password.length > 0 && (
+            <span className={`mt-1 block text-sm ${password.length >= 8 ? 'text-chalk-green' : 'text-chalk-dim'}`}>
+              {password.length >= 8 ? 'Strong enough.' : `${8 - password.length} more characters`}
+            </span>
+          )}
           {err?.fields.password && <span className="text-sm text-chalk-red">Password {err.fields.password}</span>}
         </label>
         {submit.error && !err?.fields.email && !err?.fields.password && !err?.fields.name && (
