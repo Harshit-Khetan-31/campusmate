@@ -29,7 +29,7 @@ export default function AppShell() {
   if (loading) return <Loading what="your account" />
   if (error || !user) return <div className="p-6"><ErrorBox error={error ?? new Error('Please log in again.')} retry={signOut} /></div>
 
-  const onboardingFree = ['/app/welcome', '/app/data', '/app/chat'].includes(location.pathname)
+  const onboardingFree = ['/app/welcome', '/app/data', '/app/chat', '/app/gpa'].includes(location.pathname)
   if (!user.hasData && !onboardingFree) return <Navigate to="/app/welcome" replace />
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
