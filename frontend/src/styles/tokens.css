@@ -12,6 +12,16 @@
   --color-wood-dark: #3b2716;
   --color-wall: #e6dac1;
 
+  /* Paper and sticky notes: dark ink on light, so status colours need darker inks. */
+  --color-paper: #f1e8d2;
+  --color-note: #f3d264;
+  --color-note-red: #eeb09f;
+  --color-ink: #26332c;
+  --color-ink-dim: #55604f;
+  --color-ink-red: #9a3324;
+  --color-ink-green: #35602b;
+  --color-ink-amber: #7a4d00;
+
   --font-chalk: 'Cabin Sketch', cursive;
   --font-hand: 'Kalam', cursive;
   --font-ui: 'Inter Tight', system-ui, sans-serif;

@@ -141,8 +141,10 @@ export function MateFace({ mood = 'neutral', size = 56 }: { mood?: Mood; size?: 
         <path d="M13 26 Q20 9 34 11 Q48 12 52 26 Q44 19 32 19 Q21 19 13 26 Z" fill="#EDE6D3" fillOpacity="0.85" />
         <path d={`M20 ${27 + brow} L27 ${26 + brow}`} />
         <path d={`M37 ${26 + brow} L44 ${27 + brow}`} />
-        <circle cx="24" cy="31" r="1.6" fill="#EDE6D3" />
-        <circle cx="40" cy="31" r="1.6" fill="#EDE6D3" />
+        <g className="mate-eyes">
+          <circle cx="24" cy="31" r="1.6" fill="#EDE6D3" />
+          <circle cx="40" cy="31" r="1.6" fill="#EDE6D3" />
+        </g>
         <path d={mouth[mood]} stroke="#F1C84B" />
       </g>
     </svg>

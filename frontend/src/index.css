@@ -2,6 +2,7 @@
 @import "./styles/tokens.css";
 
 html, body, #root { min-height: 100%; }
+html { background: #172c22; }
 body {
   margin: 0;
   color: var(--color-chalk);
@@ -29,7 +30,7 @@ body::before {
   border: 1.5px solid rgba(237, 230, 211, 0.22);
   border-radius: 4px;
 }
-.chalk-rough { filter: url(#rough); }
+.chalk-rough { filter: url(#soft); }
 .chalk-line { border-color: rgba(237, 230, 211, 0.22); }
 
 :focus-visible { outline: 3px solid var(--color-chalk-yellow); outline-offset: 2px; }
@@ -41,3 +42,57 @@ body::before {
 
 @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .animate-\[fadein_\.3s_ease-out\] { animation: none; } }
+
+/* ---- Materials. Each has one meaning: wood-framed board = numbers, paper = timetable, sticky note = something to do. ---- */
+.board-frame {
+  border: 10px solid var(--color-wood);
+  border-image: repeating-linear-gradient(90deg, #7a5233 0 6px, #6b4529 6px 8px, #86603d 8px 15px, #714c2f 15px 19px) 10;
+  background: radial-gradient(ellipse 80% 70% at 50% 0%, rgba(255, 240, 205, 0.07), transparent 70%), var(--color-board-dark);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35), inset 0 0 50px rgba(0, 0, 0, 0.45);
+}
+.paper {
+  color: var(--color-ink);
+  background:
+    linear-gradient(90deg, transparent 0 43px, rgba(176, 74, 58, 0.35) 43px 44.5px, transparent 44.5px),
+    repeating-linear-gradient(180deg, transparent 0 31px, rgba(43, 58, 51, 0.1) 31px 32px),
+    var(--color-paper);
+  border-radius: 3px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+.note {
+  position: relative;
+  display: block;
+  color: var(--color-ink);
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.28), transparent 45%), var(--note, var(--color-note));
+  border-radius: 2px 2px 14px 2px / 2px 2px 5px 2px;
+  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.35);
+  transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
+}
+/* the strip of tape */
+.note::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 76px;
+  height: 20px;
+  translate: -50% 0;
+  rotate: -2deg;
+  background: rgba(237, 230, 211, 0.5);
+}
+a.note:hover { transform: rotate(0deg) translateY(-4px); box-shadow: 0 16px 26px rgba(0, 0, 0, 0.4); }
+
+/* ---- Sheets: native <dialog>, so focus, Escape and the page behind are handled by the browser. ---- */
+.sheet { max-width: none; max-height: none; margin: 0; padding: 0; color: inherit; background: var(--color-board); overscroll-behavior: contain; }
+.sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
+.sheet-side { inset: 0 0 0 auto; width: min(100%, 28rem); height: 100dvh; border-left: 10px solid var(--color-wood); }
+.sheet-bottom { inset: auto 0 0 0; width: 100%; border-top: 8px solid var(--color-wood); }
+.sheet[open] { animation: sheet-side 0.25s ease-out; }
+.sheet-bottom[open] { animation-name: sheet-bottom; }
+@keyframes sheet-side { from { transform: translateX(100%); } }
+@keyframes sheet-bottom { from { transform: translateY(100%); } }
+
+/* Mate blinks now and then. */
+.mate-eyes { animation: blink 5.5s infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
+@media (prefers-reduced-motion: reduce) { .mate-eyes { animation: none; } }

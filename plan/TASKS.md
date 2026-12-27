@@ -70,6 +70,13 @@ Order: P0 → P1.1-1.5 → P2.1, 2.5, 2.4, 2.3, 2.2, 2.7, 2.6, 2.8 → invite 5-
 - [ ] **P5.3** College rule presets (BMSCE first, once rules confirmed).
 - [ ] **P5.4** College admin upload (after talking to the college).
 
+## UI upgrade, then Mate (approved 2026-12-27, branch feature/ui-refresh, nothing pushed until the student says so)
+- [x] **U1** Design base (readable chalk, wood / paper / sticky-note materials, icons, rings, sheets, toast with Undo, motion), new frame, new Today. *Waiting for the student's look at Today before U3.*
+- [ ] **U2** Backend: add / edit / delete deadlines and exams, `GET /calendar?from&to` (contract first, ownership tests, no migration).
+- [ ] **U3** The other pages: Attendance, Planner as a calendar, Timetable (new), Calendar (new), Work with add/edit, GPA, Your data, Welcome, Login.
+- [ ] **U4** Real 3D classroom homepage (at most 300 KB compressed; the 2D story stays as the fallback). *Student reviews all of the UI after this.*
+- [ ] **U5** Mate understands any wording about the student's own data: AI first, chat memory, date and history tools, smarter number check, 150-question test list. Needs GROQ_API_KEY.
+
 ## ✂ Cut line (if it's past 04:30 and T4 isn't done)
 Drop in this order: GPA page → trend chart → Groq AI (keep rule-based chat) → 3D sections 3–5 (keep hero + features).
 Never drop: T1 tests, import, dashboard, ownership checks, deploy.

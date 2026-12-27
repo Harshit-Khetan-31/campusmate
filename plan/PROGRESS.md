@@ -68,6 +68,9 @@
 - To confirm on the live site: `POST /api/auth/anything-new` must answer 401 (old code: 404).
 - Unknown whether 333fe83 (faster start) and ff81054 (no idle connections) were live before, so measure the cold start again before judging P1.3.
 
+## Done 2026-12-27 late (U1, branch feature/ui-refresh, not pushed)
+- New look for the app frame and Today; the other pages still have the old layout. check.sh passes (179 tests, 26 ApiFlowIT on a throwaway Postgres). Seen in headless Chrome at 375, 768 and 1366 px; check-in and Undo tested against the real backend image.
+- Next: the student looks at Today, then U2 and U3 (plan/TASKS.md).
 ## Next (product plan)
 1. Student: add UptimeRobot monitor on https://campusmate-01na.onrender.com/api/health every 5 min (P1.2); ask friends for error screenshots (P1.1); decide main branch (P0.3).
 2. After the P1.3 image is deployed: measure the live cold start (before: 174 s and 141 s). Then P2.5 (privacy and terms pages + consent at sign-up).
