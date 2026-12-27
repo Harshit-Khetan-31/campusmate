@@ -49,7 +49,7 @@ create a free monitor at uptimerobot.com (HTTP(s), every 5 minutes) on `https://
 One service running all month fits in Render's 750 free hours. Render Starter (paid) removes sleeping altogether.
 
 ## 8. Before the demo
-- Render free sleeps after 15 minutes idle and takes about a minute to wake: open `/api/health` 5 minutes before.
+- Render free sleeps after 15 minutes idle and takes one to three minutes to wake: open `/api/health` 5 minutes before.
 - Backup: run locally (`cd backend && ./mvnw spring-boot:run`, `cd frontend && npm run dev`) against the same Neon DB.
 
 Free-tier facts checked Dec 2026; recheck the Render/Neon/Vercel pages if something differs.

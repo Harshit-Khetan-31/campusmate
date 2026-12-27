@@ -33,10 +33,10 @@ export function authHeader(): Record<string, string> {
 
 export const hasToken = () => token !== null
 
-// The free backend sleeps after 15 idle minutes and takes up to about a minute to wake. While it wakes, requests fail
-// (network error, or Render's own 502/503 page without CORS headers). We retry quietly for up to 90 seconds and tell
+// The free backend sleeps after 15 idle minutes and takes one to three minutes to wake (141 s and 174 s measured live). While it wakes, requests fail
+// (network error, or Render's own 502/503 page without CORS headers). We retry quietly for up to 200 seconds and tell
 // any listener (the WakeBanner) so the student sees "waking up" instead of an error.
-const WAKE_LIMIT_MS = 90_000
+const WAKE_LIMIT_MS = 200_000
 const wakeListeners = new Set<(waking: boolean) => void>()
 let wakingRequests = 0
 function setWaking(delta: number) {

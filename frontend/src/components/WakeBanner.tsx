@@ -14,7 +14,7 @@ export function WakeBanner() {
   if (!waking) return null
   return (
     <div role="status" className="fixed inset-x-3 bottom-3 z-[60] mx-auto max-w-md rounded-sm border-2 border-chalk-yellow bg-board-dark/95 px-4 py-3 font-hand text-base text-chalk shadow-xl">
-      Waking up the server{'.'.repeat((seconds % 3) + 1)} <span className="text-chalk-dim">It naps when nobody uses it and takes up to a minute to start. Hang on, I'll keep trying ({seconds}s).</span>
+      Waking up the server{'.'.repeat((seconds % 3) + 1)} <span className="text-chalk-dim">It naps when nobody uses it and can take a minute or two to start. Hang on, I'll keep trying ({seconds}s).</span>
     </div>
   )
 }

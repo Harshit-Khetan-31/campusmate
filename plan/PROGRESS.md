@@ -46,9 +46,13 @@
 - Bug fixed: ApiFlowIT 401s because JwtService checked token expiry on the real clock while tests use a fixed 2026-12-19 clock. JwtService now uses the injected Clock (lesson added).
 - P1.4: all pages lazy in main.tsx, login page preloads AppShell + Today, removed unused three/@react-three/gsap, 1-year cache header for /assets in vercel.json. Main bundle ~94 KB gzip.
 - FINDING: live /api/health took 174 s (cold). Frontend waits only 90 s, so cold starts show as errors. GitHub keep-warm is not reliable.
+## Done 2026-12-27 (P1.4 pushed as 190710e and live; P1.3 committed)
+- P1.4 extras: missing /assets files are a real 404 (were index.html, which the new one-year header would have cached), an open tab reloads once after a deploy, PageErrorBoundary instead of a white page, menu stays visible while a page loads.
+- P1.3: quick JVM compiler + class archive in backend/Dockerfile. Start-up CPU 44.9 s -> 16.3 s in Docker. Smoke test on a throwaway Postgres passed (demo, summary, timetable, GPA, chat, 401 without a token). Browser now waits 200 s for a sleeping server.
+- Finding: GitHub keep-warm really runs every 4-7 h, so UptimeRobot (P1.2) is still the real fix for sleeping.
 ## Next (product plan)
 1. Student: add UptimeRobot monitor on https://<vercel-site>/api/health every 5 min (P1.2); ask friends for error screenshots (P1.1); decide main branch (P0.3).
-2. P1.3 (measure and cut Java cold start in Docker), P1.5 (skeletons + cached last data).
+2. After the P1.3 image is deployed: measure the live cold start (before: 174 s and 141 s). Then P1.5 (skeletons + cached last data).
 
 ## Next
 1. Student reviews the uncommitted GPA work (T10-T12 + calibration + marks fix), then commit and push feature/demo-build. The new backend applies migration V2 on its first start on Render; do NOT apply V2 to Neon from a laptop before that (the old backend would refuse to start).
