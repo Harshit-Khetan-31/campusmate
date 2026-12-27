@@ -46,7 +46,9 @@ Attendance shows DBMS 31/41 → Ask Mate "can I bunk dbms?" → Planner "Next 2 
 ## 7. Keep the free backend awake (optional)
 Render free sleeps after 15 idle minutes; the app retries and shows "Waking up the server" meanwhile. To avoid the wait,
 create a free monitor at uptimerobot.com (HTTP(s), every 5 minutes) on `https://<service>.onrender.com/api/health`.
-One service running all month fits in Render's 750 free hours. Render Starter (paid) removes sleeping altogether.
+One service running all month fits in Render's 750 free hours. Do not run a second free service on that account.
+Pings only keep Render awake; the database still sleeps (see the pool settings in `application.yml`), which keeps it inside Neon's 100 free
+compute hours. Check Neon's usage page after the first week. Render Starter (paid) removes sleeping altogether.
 
 ## 8. Before the demo
 - Render free sleeps after 15 minutes idle and takes one to three minutes to wake: open `/api/health` 5 minutes before.

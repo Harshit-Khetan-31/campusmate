@@ -56,8 +56,12 @@
 ## Done 2026-12-27 evening (truthful login errors, pushed with P1.5)
 - Found: the student saw "still starting" on every login. Most likely cause: a second Vercel project (campusmate-frontend.vercel.app) that the backend refuses. Login now says so and links to the main address; Mate only says "check the details" when the details are wrong. 10 checks passed in headless Chrome.
 - Student to do: redirect campusmate-frontend.vercel.app to campusmate-app-silk.vercel.app in Vercel (Settings, Domains).
+## Done 2026-12-27 night (database may sleep while the server is kept awake)
+- Live cold start after P1.3: 100.8 s timed, 133+ s seen by the student. Making it faster is not enough; it must not sleep.
+- Connection pool holds nothing when idle, so 24/7 pings do not use up Neon's free compute. 169 backend tests pass (24 on Neon).
+- Student to do: UptimeRobot, HTTP(s), every 5 min, https://campusmate-01na.onrender.com/api/health. After a week, check Neon's usage page.
 ## Next (product plan)
-1. Student: add UptimeRobot monitor on https://<vercel-site>/api/health every 5 min (P1.2); ask friends for error screenshots (P1.1); decide main branch (P0.3).
+1. Student: add UptimeRobot monitor on https://campusmate-01na.onrender.com/api/health every 5 min (P1.2); ask friends for error screenshots (P1.1); decide main branch (P0.3).
 2. After the P1.3 image is deployed: measure the live cold start (before: 174 s and 141 s). Then P2.1 (stay signed in): plan + "ok" first, it is an auth task.
 
 ## Next
