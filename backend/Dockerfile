@@ -4,11 +4,11 @@
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /app/backend
 COPY backend/.mvn .mvn
-COPY backend/mvnw backend/pom.xml ./
-RUN chmod +x mvnw && ./mvnw -q -B dependency:go-offline
+COPY backend/mvnw backend/docker-mvn.sh backend/pom.xml ./
+RUN chmod +x mvnw docker-mvn.sh && ./docker-mvn.sh dependency:go-offline
 COPY sample-data /app/sample-data
 COPY backend/src src
-RUN ./mvnw -q -B -DskipTests package
+RUN ./docker-mvn.sh -DskipTests package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

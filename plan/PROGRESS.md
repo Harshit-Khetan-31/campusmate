@@ -63,6 +63,11 @@
 ## 2026-12-27 late
 - The student added the UptimeRobot monitor (P1.2); a 22-minute quiet check of the live server is running.
 - P2.1 built as planned (plan/SIGNIN-PLAN.md): 179 backend tests pass in a Java 21 container with a throwaway Postgres (26 of them API tests); 55+ checks pass in headless Chrome, including closing and reopening the browser. security-reviewer: backend clean; 5 browser findings fixed and tested (a stale tab or late answer could mix two students on a shared computer, expired login still showed saved numbers, refused login stayed on screen, unticked logins out of step). Test on a throwaway Postgres (V4 must not reach Neon from the laptop).
+## OPEN PROBLEM 2026-12-27: Render still ran an old backend after 67366a1
+- Cause seen in the student's Render log: a Maven download failed (DependencyResolutionException in the package step). Fix pushed: `backend/docker-mvn.sh` retries, then uses Google's copy of Maven Central. Tested with Maven Central blocked.
+- To confirm on the live site: `POST /api/auth/anything-new` must answer 401 (old code: 404).
+- Unknown whether 333fe83 (faster start) and ff81054 (no idle connections) were live before, so measure the cold start again before judging P1.3.
+
 ## Next (product plan)
 1. Student: add UptimeRobot monitor on https://campusmate-01na.onrender.com/api/health every 5 min (P1.2); ask friends for error screenshots (P1.1); decide main branch (P0.3).
 2. After the P1.3 image is deployed: measure the live cold start (before: 174 s and 141 s). Then P2.5 (privacy and terms pages + consent at sign-up).
