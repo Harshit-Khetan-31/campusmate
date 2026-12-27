@@ -86,6 +86,19 @@ export function wakeServer() {
   fetch(`${API_URL}/health`).catch(() => undefined)
 }
 
+/** The one address the backend accepts requests from (FRONTEND_ORIGIN on Render). Change both together. */
+export const MAIN_SITE = 'https://campusmate-app-silk.vercel.app'
+
+/** A reply that is not JSON did not come from our API code. Say what really happened instead of always "still starting". */
+function explainForeignReply(status: number): ApiError {
+  if ([502, 503, 504].includes(status)) return { code: 'SERVER_STARTING', message: 'The server is still starting. Try again in a minute.' }
+  // Spring refuses other addresses with a plain-text 403 (CORS). Trying again never helps there.
+  if (status === 403 && import.meta.env.PROD && window.location.origin !== MAIN_SITE) {
+    return { code: 'WRONG_ADDRESS', message: "This is not CampusMate's main address, so the server does not accept it." }
+  }
+  return { code: 'BAD_REPLY', message: `Something went wrong on our side (code ${status}). Please try again later.` }
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -100,7 +113,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const body = (await res.json().catch(() => null)) as ApiEnvelope<T> | null
   if (res.status === 401) setToken(null)
-  if (!body) throw new ApiFailure({ code: 'INTERNAL_ERROR', message: 'The server is still starting. Try again in a few seconds.' })
+  if (!body) throw new ApiFailure(explainForeignReply(res.status))
   if (!body.success || body.error) throw new ApiFailure(body.error ?? { code: 'INTERNAL_ERROR', message: 'Request failed.' })
   return body.data as T
 }

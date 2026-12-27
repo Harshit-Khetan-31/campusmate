@@ -1,12 +1,26 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiFailure, onWaking, wakeServer } from '../../api/client'
+import { ApiFailure, MAIN_SITE, onWaking, wakeServer } from '../../api/client'
 import { demoLogin, login, register } from '../../api/endpoints'
 import { useAuth } from '../../auth/useAuth'
 import { Btn } from '../../components/ui'
 import { LoginMate } from '../LoginMate'
 import { preloadAppScreens } from '../pageFiles'
+
+/** Failures the student cannot fix by retyping, so Mate must not blame their details. */
+const NOT_THE_DETAILS = ['NETWORK', 'SERVER_STARTING', 'WRONG_ADDRESS', 'BAD_REPLY', 'INTERNAL_ERROR', 'RATE_LIMITED']
+
+function LoginError({ error, page }: { error: Error; page: string }) {
+  return (
+    <p className="text-chalk-red" role="alert">
+      {error.message}
+      {error instanceof ApiFailure && error.code === 'WRONG_ADDRESS' && (
+        <> <a className="text-chalk-yellow underline underline-offset-4" href={MAIN_SITE + page}>Open the main site</a></>
+      )}
+    </p>
+  )
+}
 
 export default function LoginPage({ register: isRegister = false }: { register?: boolean }) {
   const { signIn } = useAuth()
@@ -39,7 +53,9 @@ export default function LoginPage({ register: isRegister = false }: { register?:
   const err = submit.error instanceof ApiFailure ? submit.error : null
   const look = focus === 'email' ? email.length / 30 : focus === 'name' ? name.length / 30 : 0.5
   const line = submit.isPending ? (waking ? 'Waking the server. The first login after a break takes a moment, hang on...' : 'Opening your board...')
-    : submit.error ? 'Hmm, that did not work. Check the details and try again?'
+    : err?.code === 'WRONG_ADDRESS' ? 'Wrong door! Your board is at our main address.'
+      : err && NOT_THE_DETAILS.includes(err.code) ? 'That one is not on you. See the note below.'
+      : submit.error ? 'Hmm, that did not work. Check the details and try again?'
       : focus === 'password' ? (show ? 'Okay, peeking. Only this once.' : 'Not looking, promise.')
         : focus === 'email' && email ? (email.includes('@') ? 'Looks like a proper email.' : 'Keep going...')
           : focus === 'name' && name ? `Nice to meet you, ${name.split(' ')[0]}.`
@@ -81,7 +97,7 @@ export default function LoginPage({ register: isRegister = false }: { register?:
           {err?.fields.password && <span className="text-sm text-chalk-red">Password {err.fields.password}</span>}
         </label>
         {submit.error && !err?.fields.email && !err?.fields.password && !err?.fields.name && (
-          <p className="text-chalk-red" role="alert">{submit.error.message}</p>
+          <LoginError error={submit.error} page={isRegister ? '/register' : '/login'} />
         )}
         <Btn variant="main" type="submit" disabled={submit.isPending}>
           {submit.isPending ? 'One sec...' : isRegister ? 'Create my account' : 'Log in'}
@@ -95,7 +111,7 @@ export default function LoginPage({ register: isRegister = false }: { register?:
         <Btn onClick={() => demo.mutate()} disabled={demo.isPending}>
           {demo.isPending ? 'Setting up the sample class...' : 'Just looking? Try with sample data'}
         </Btn>
-        {demo.error && <p className="mt-2 text-chalk-red">{demo.error.message}</p>}
+        {demo.error && <div className="mt-2"><LoginError error={demo.error} page="/login" /></div>}
       </div>
     </main>
   )

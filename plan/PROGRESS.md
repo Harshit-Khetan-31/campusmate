@@ -53,6 +53,9 @@
 ## Done 2026-12-27 later (P1.3 pushed as 333fe83; P1.5 committed)
 - P1.5: a reload shows the last numbers at once with a "Last updated ..." note, skeleton cards instead of loading text, a failed refresh keeps the numbers and offers "Try again". 20 checks passed in headless Chrome against the real backend image with a simulated sleeping / failing / expired server.
 - Limit: the login still ends when the tab closes, so this helps reloads only until P2.1 (stay signed in). P2.1 = change `loginStorage` in frontend/src/api/client.ts plus the token rules on the backend.
+## Done 2026-12-27 evening (truthful login errors, pushed with P1.5)
+- Found: the student saw "still starting" on every login. Most likely cause: a second Vercel project (campusmate-frontend.vercel.app) that the backend refuses. Login now says so and links to the main address; Mate only says "check the details" when the details are wrong. 10 checks passed in headless Chrome.
+- Student to do: redirect campusmate-frontend.vercel.app to campusmate-app-silk.vercel.app in Vercel (Settings, Domains).
 ## Next (product plan)
 1. Student: add UptimeRobot monitor on https://<vercel-site>/api/health every 5 min (P1.2); ask friends for error screenshots (P1.1); decide main branch (P0.3).
 2. After the P1.3 image is deployed: measure the live cold start (before: 174 s and 141 s). Then P2.1 (stay signed in): plan + "ok" first, it is an auth task.

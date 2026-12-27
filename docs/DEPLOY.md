@@ -53,3 +53,4 @@ One service running all month fits in Render's 750 free hours. Render Starter (p
 - Backup: run locally (`cd backend && ./mvnw spring-boot:run`, `cd frontend && npm run dev`) against the same Neon DB.
 
 Free-tier facts checked Dec 2026; recheck the Render/Neon/Vercel pages if something differs.
+- One official address only: `FRONTEND_ORIGIN` on Render and `MAIN_SITE` in `frontend/src/api/client.ts` must match. Change both when a domain is bought. Any other address of the site shows "This is not CampusMate's main address" at login.
