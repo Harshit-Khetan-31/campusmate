@@ -76,7 +76,7 @@ Order: P0 → P1.1-1.5 → P2.1, 2.5, 2.4, 2.3, 2.2, 2.7, 2.6, 2.8 → invite 5-
 - [ ] **U2** Backend: add / edit / delete deadlines and exams, `GET /calendar?from&to` (contract first, ownership tests, no migration).
 - [ ] **U3** The other pages: Attendance, Planner as a calendar, Timetable (new), Calendar (new), Work with add/edit, GPA, Your data, Welcome, Login.
 - [x] **U4** Homepage + loading screen: chalk-dust board (replaces the 3D classroom idea), roll call loader, still version as the fallback.
-- [ ] **U5** Mate understands any wording about the student's own data: AI first, chat memory, date and history tools, smarter number check, 150-question test list. Needs GROQ_API_KEY.
+- [x] **U5** (2026-12-28; about 40 real-AI and 110 basic-mode messages, not the planned 150 on the AI, because of the Groq limit) Mate understands any wording about the student's own data: AI first, chat memory, date and history tools, smarter number check, 150-question test list. Needs GROQ_API_KEY.
 
 ## ✂ Cut line (if it's past 04:30 and T4 isn't done)
 Drop in this order: GPA page → trend chart → Groq AI (keep rule-based chat) → 3D sections 3–5 (keep hero + features).

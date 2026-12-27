@@ -1,15 +1,27 @@
 {
   "success": true,
   "data": {
-    "reply": "Theek hai. Tap below once you've actually skipped it and I'll update DBMS for today.",
+    "reply": "Theek hai. Class sach mein chhodne ke baad neeche tap kar dena.",
     "mode": "rules",
     "mood": "careful",
-    "toolsUsed": ["safe_to_skip"],
-    "suggestions": ["how's my attendance?"],
+    "toolsUsed": [
+      "today_classes",
+      "what_if"
+    ],
+    "suggestions": [],
     "actions": [
-      { "label": "Mark DBMS today (09:00) as bunked", "type": "CHECKIN",
-        "entry": { "date": "2026-12-19", "start": "09:00", "subjectCode": "CS301", "status": "BUNKED" } }
-    ]
+      {
+        "label": "Mark DBMS today (09:00) as bunked",
+        "type": "CHECKIN",
+        "entry": {
+          "date": "2026-12-19",
+          "start": "09:00",
+          "subjectCode": "CS301",
+          "status": "BUNKED"
+        }
+      }
+    ],
+    "note": null
   },
   "error": null
 }

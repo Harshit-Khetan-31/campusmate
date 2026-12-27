@@ -33,6 +33,17 @@ final class SubjectMatcher {
         return Optional.ofNullable(best);
     }
 
+    /** "operating systems" -> "os". Empty when there is only one word. */
+    static String initials(String name) {
+        StringBuilder b = new StringBuilder();
+        for (String w : name.toLowerCase(Locale.ROOT).split("[^a-z0-9]+")) {
+            if (!w.isEmpty() && !STOP.contains(w)) {
+                b.append(w.charAt(0));
+            }
+        }
+        return b.length() >= 2 ? b.toString() : "-";
+    }
+
     private static int score(String[] tokens, SubjectAttendance s) {
         String code = s.subjectCode().toLowerCase(Locale.ROOT);
         String name = s.subjectName().toLowerCase(Locale.ROOT);
@@ -47,7 +58,7 @@ final class SubjectMatcher {
         }
         int score = 0;
         for (int i = 0; i < tokens.length; i++) {
-            String t = tokens[i];
+            String t = tokens[i].matches("maths?") ? "mathematics" : tokens[i];
             if (t.isEmpty() || STOP.contains(t)) {
                 continue;
             }
@@ -63,6 +74,13 @@ final class SubjectMatcher {
                     } else if (w.length() >= 4 && (w.startsWith(t) || t.startsWith(w))) {
                         score = Math.max(score, 60);
                     }
+                }
+            }
+        }
+        if (score == 0) {
+            for (String t : tokens) {
+                if (t.length() >= 5 && !STOP.contains(t) && !Words.KNOWN.contains(t) && words.stream().anyMatch(w -> w.length() >= 5 && Words.typo(t, w))) {
+                    return 50;
                 }
             }
         }

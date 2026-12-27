@@ -29,6 +29,6 @@ public class MateController {
 
     @PostMapping("/chat")
     public ApiResponse<ChatReply> chat(@Valid @RequestBody ChatRequest r) {
-        return ApiResponse.ok(chat.chat(CurrentUser.id(), r.message()));
+        return ApiResponse.ok(chat.chat(CurrentUser.id(), r.message(), r.turns()));
     }
 }

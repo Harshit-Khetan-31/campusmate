@@ -1,7 +1,7 @@
 import { API_URL, api, authHeader } from './client'
 import { getToken, renewalDue, replaceToken } from '../auth/session'
 import type {
-  AttendanceSummary, AuthResult, Brief, ChatReply, CheckinEntry, Deadline, DegreePlan, Exam, Gpa, GpaTarget, GradingScheme,
+  AttendanceSummary, AuthResult, ChatReply, ChatTurn, CheckinEntry, Deadline, DegreePlan, Exam, Gpa, GpaTarget, GradingScheme,
   ImportResult, Marks, MarksPlan, SubjectInfo, PhotoRead, PendingCheckin, PlannerResult, RecentCheckin, SchemeCheck, Today, User, Week,
   WhatIfResult,
 } from './types'
@@ -77,8 +77,7 @@ export const saveScheme = (s: GradingScheme) => api<GradingScheme>('/grading-sch
 export const resetScheme = () => api<GradingScheme>('/grading-scheme', { method: 'DELETE' })
 export const checkScheme = () => api<SchemeCheck>('/grading-scheme/check')
 
-export const getBrief = () => api<Brief>('/mate/brief')
-export const chat = (message: string) => api<ChatReply>('/chat', { method: 'POST', body: json({ message }) })
+export const chat = (body: { message: string; history: ChatTurn[] }) => api<ChatReply>('/chat', { method: 'POST', body: json(body) })
 
 export function autoImport(files: File[], commit: boolean, replace: boolean) {
   const form = new FormData()

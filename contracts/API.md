@@ -95,8 +95,11 @@ The plan reaches the target with the fewest exam marks in total and every subjec
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
 | GET | /mate/brief | – | `{greeting, verdict, mood, chips:[string]}` (rules, instant) |
-| POST | /chat | `{message}` (≤ 500 chars) | `{reply, mode:"ai"|"rules", mood, toolsUsed:[...], suggestions:[string], actions:[Action]}` |
+| POST | /chat | `{message, history?:[{role:"me"|"mate", text}]}` (message ≤ 500 chars; history: the last 8 messages at most, ≤ 1000 chars each) | `{reply, mode:"ai"|"rules", mood, toolsUsed:[...], suggestions:[string], actions:[Action], note: string|null}` |
 
+`history` only gives context ("aur dbms?"). It is never proof for a number. `mode:"rules"` = basic mode (no AI key, AI down, or the daily
+limit per student is reached). `note` = a small line under the answer, e.g. classes not marked yet; small talk never has one.
+Mate answers in the student's own language (Hinglish by default), as short as the question allows, and only gives data when asked.
 `mood` = `chill | careful | nudge | motivate | honest | neutral` (from Java's status, never from the AI).
 `Action` = `{label, type:"CHECKIN", entry:{date,start,subjectCode,status}}`: a confirm button. The **frontend** calls
 `POST /checkin` with `entry` only when the student taps it; the AI never writes data.
@@ -104,7 +107,9 @@ The plan reaches the target with the fewest exam marks in total and every subjec
 ## Chat tools (the only things the AI may call)
 `attendance_summary()`, `safe_to_skip(subjectCode)`, `what_if(subjectCode, attendNext, missNext)`,
 `days_off(from,to)`, `today_classes()`, `week_timetable()`, `deadlines(days)`, `upcoming_exams()`, `gpa()`,
-`gpa_target(targetCgpa,nextSemCredits)`, `marks_needed(subjectCode,grade)`, `marks_plan(targetCgpa|targetSgpa)`, `pending_checkins()`.
+`gpa_target(targetCgpa,nextSemCredits)`, `marks_needed(subjectCode,grade)`, `marks_plan(targetCgpa|targetSgpa)`, `pending_checkins()`,
+`timetable_day(date)`, `attendance_history(subjectCode?)`, `holidays()`, `my_rules()`, `offer_checkin(subjectCode, status)` (only prepares the
+confirm button for today's class; nothing is saved until the student taps it).
 All run as the signed-in user. No tool takes a user id. No tool writes data.
 
 ## Error codes

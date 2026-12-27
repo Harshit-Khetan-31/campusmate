@@ -19,6 +19,7 @@ import com.campusmate.attendance.domain.AttendanceFigures;
 import com.campusmate.attendance.domain.AttendanceMath;
 import com.campusmate.attendance.domain.AttendanceStatus;
 import com.campusmate.chat.ChatDtos.ChatReply;
+import com.campusmate.chat.ChatDtos.Turn;
 import com.campusmate.deadline.DeadlineService.DeadlineDto;
 import com.campusmate.gpa.MarksService.LadderDto;
 import com.campusmate.gpa.MarksService.MarkDto;
@@ -67,46 +68,39 @@ class RuleBasedChatEngineTest {
         when(tools.attendanceSummary(anyLong())).thenReturn(new AttendanceSummary(TODAY.minusDays(1), 0, 75,
                 new Overall(124, 162, 76.5, AttendanceStatus.WARNING), List.of(DBMS, OS, JAVA, CN)));
         when(tools.pendingCheckins(anyLong())).thenReturn(List.of());
+        when(tools.myRules(anyLong())).thenReturn(new StudentTools.Rules(75, null));
         when(tools.deadlines(anyLong(), anyInt())).thenReturn(List.of(
                 new DeadlineDto(1L, "Java lab record", "CS303", TODAY.plusDays(5), 5, false)));
         mate = new RuleBasedChatEngine(tools, new Random(1));
     }
 
+    private ChatReply ask(String message, Turn... history) {
+        return mate.reply(1L, message, List.of(history));
+    }
+
     @Test
     void canIBunkDbmsUsesSafeToSkipAndSaysOneLeft() {
-        ChatReply r = mate.reply(1L, "can I bunk dbms?");
+        ChatReply r = ask("can I bunk dbms?");
         assertThat(r.toolsUsed()).containsExactly("safe_to_skip");
         assertThat(r.mood()).isEqualTo("careful");
-        assertThat(r.reply()).containsAnyOf("One bunk left", "ek bunk");
+        assertThat(r.reply()).contains("1 bunk");
         assertThat(r.reply()).contains("77.5%");
         assertThat(r.mode()).isEqualTo("rules");
     }
 
     @Test
     void osIsMatchedByInitialsAndMotivates() {
-        ChatReply r = mate.reply(1L, "can i skip os");
+        ChatReply r = ask("can i skip os");
         assertThat(r.mood()).isEqualTo("motivate");
         assertThat(r.reply()).contains("12").contains("67.5%");
     }
 
     @Test
     void neverSuggestsBunkingWhenNoneLeft() {
-        ChatReply r = mate.reply(1L, "can I bunk networks");
+        ChatReply r = ask("can I bunk networks");
         assertThat(r.mood()).isEqualTo("nudge");
-        assertThat(r.reply().toLowerCase()).containsAnyOf("no bunks", "not this time");
+        assertThat(r.reply()).startsWith("Nahi yaar").contains("75%");
         assertThat(r.suggestions()).noneMatch(s -> s.startsWith("I'm bunking"));
-    }
-
-    @Test
-    void asksAboutUnmarkedClassesBeforeGivingBunkAdvice() {
-        when(tools.pendingCheckins(anyLong())).thenReturn(List.of(
-                new PendingCheckin(TODAY, LocalTime.of(9, 0), LocalTime.of(10, 0), "CS301", "DBMS")));
-        ChatReply r = mate.reply(1L, "can I bunk dbms");
-        assertThat(r.toolsUsed()).containsExactly("pending_checkins");
-        assertThat(r.actions()).hasSize(3);
-        assertThat(r.actions()).extracting(a -> a.entry().status())
-                .containsExactly(CheckinStatus.WENT, CheckinStatus.BUNKED, CheckinStatus.CANCELLED);
-        assertThat(r.reply()).contains("DBMS");
     }
 
     @Test
@@ -115,27 +109,79 @@ class RuleBasedChatEngineTest {
                 new ClassItem(LocalTime.of(9, 0), LocalTime.of(10, 0), "CS301", "DBMS", "R204", Kind.LECTURE, TimetableService.When.NEXT))));
         when(tools.whatIf(anyLong(), eq("CS301"), eq(0), eq(1))).thenReturn(new WhatIfResult(DBMS, subject("CS301", "DBMS", 31, 41)));
 
-        ChatReply r = mate.reply(1L, "ok I'm bunking dbms today");
+        ChatReply r = ask("ok I'm bunking dbms today");
         assertThat(r.actions()).hasSize(1);
         assertThat(r.actions().get(0).type()).isEqualTo("CHECKIN");
         assertThat(r.actions().get(0).entry().status()).isEqualTo(CheckinStatus.BUNKED);
         assertThat(r.actions().get(0).entry().date()).isEqualTo(TODAY);
-        assertThat(r.reply()).contains("75.6%").contains("0 bunks left");
+        assertThat(r.reply()).contains("75.6%").contains("koi bunk nahi");
     }
 
     @Test
-    void deadlinesAndGreeting() {
-        assertThat(mate.reply(1L, "what's pending?").reply()).contains("Java lab record").contains("in 5 days");
-        ChatReply hi = mate.reply(1L, "hi");
-        assertThat(hi.reply()).startsWith("Morning, Harshit!");
-        assertThat(hi.reply()).contains("Operating Systems");
+    void deadlines() {
+        assertThat(ask("what's pending?").reply()).contains("Java lab record").contains("5 din");
+    }
+
+    @Test
+    void smallTalkNeverCarriesData() {
+        for (String m : List.of("hi", "hi whats upp", "whats up", "hey bro", "kaise ho", "thanks yaar", "good night", "i am tired", "ok", "who are you",
+                "who won the match yesterday", "tell me a joke", "aur bata", "lol", "bore ho raha hu", "you are useless", "gn", "asdfgh")) {
+            ChatReply r = ask(m);
+            assertThat(r.toolsUsed()).as(m).isEmpty();
+            assertThat(r.reply()).as(m).doesNotContainPattern("\\d").doesNotContainIgnoringCase("operating");
+        }
+    }
+
+    @Test
+    void whatItDoesNotKnowItSays() {
+        assertThat(ask("who won the match yesterday").reply()).contains("nahi pata");
+    }
+
+    @Test
+    void anUnknownSubjectIsAskedAboutNotGuessed() {
+        for (String m : List.of("whats my attendace in DST", "can i bunk dst", "dst ki attendance", "DST attendance?", "dst")) {
+            ChatReply r = ask(m);
+            assertThat(r.reply()).as(m).startsWith("DST?").contains("nahi mila").contains("OS").doesNotContain("%");
+        }
+    }
+
+    @Test
+    void typosAreForgiven() {
+        assertThat(ask("my attendace").toolsUsed()).containsExactly("attendance_summary");
+        assertThat(ask("attendence in netwroks").reply()).contains("Computer Networks 75%");
+        assertThat(ask("oprating systems ka kya scene hai").reply()).contains("67.5%");
+    }
+
+    @Test
+    void everydayWordingIsUnderstood() {
+        assertThat(ask("which subject is lowest").toolsUsed()).containsExactly("attendance_summary");
+        when(tools.todayClasses(1L)).thenReturn(new TimetableService.Today(TODAY, List.of(new ClassItem(
+                LocalTime.of(10, 0), LocalTime.of(11, 0), "CS302", "Operating Systems", "R1", Kind.LECTURE, TimetableService.When.DONE))));
+        assertThat(ask("aaj os attend ki").actions()).hasSize(1);
+        assertThat(SubjectMatcher.match("maths ka kya scene", List.of(OS, subject("MA3", "Discrete Mathematics", 42, 45)))).get()
+                .extracting(SubjectAttendance::subjectCode).isEqualTo("MA3");
+    }
+
+    @Test
+    void answersFitTheQuestion() {
+        assertThat(ask("os ka kya scene hai").reply()).isEqualTo("Operating Systems 67.5% pe hai, thoda tight hai. Next 12 classes attend kar le, 75% pe aa jayega.");
+        assertThat(ask("dbms attendance").reply()).isEqualTo("DBMS 77.5% pe hai, bas 1 bunk bacha hai.");
+        assertThat(ask("can i bunk java").reply()).isEqualTo("Haan, Java Programming mein 6 bunks bache hain. Abhi 85.7% pe hai.");
+    }
+
+    @Test
+    void aFollowUpUsesTheLastSubject() {
+        Turn before = new Turn("me", "os ka kya scene hai");
+        assertThat(ask("aur dbms?", before).reply()).contains("DBMS 77.5%");
+        assertThat(ask("kitne bunk bache?", before).reply()).contains("Operating Systems");
+        assertThat(ask("kitne bunk bache?").toolsUsed()).containsExactly("attendance_summary");
     }
 
     @Test
     void noDataSaysSoInsteadOfGuessing() {
         when(tools.attendanceSummary(anyLong())).thenReturn(new AttendanceSummary(null, 0, 75,
                 new Overall(0, 0, null, AttendanceStatus.NO_CLASSES), List.of()));
-        assertThat(mate.reply(1L, "can i bunk dbms").reply()).contains("don't have your attendance yet");
+        assertThat(ask("can i bunk dbms").reply()).contains("mere paas nahi hai");
     }
 
     @Test
@@ -161,7 +207,7 @@ class RuleBasedChatEngineTest {
         for (int seed = 0; seed < 5; seed++) {
             RuleBasedChatEngine m = new RuleBasedChatEngine(tools, new Random(seed));
             for (String msg : messages) {
-                ChatReply r = m.reply(1L, msg);
+                ChatReply r = m.reply(1L, msg, List.of());
                 assertThat(EMOJI.matcher(r.reply()).find()).as(msg + " -> " + r.reply()).isFalse();
                 assertThat(r.reply()).doesNotContain("guaranteed").doesNotContain("100% sure");
             }
@@ -180,7 +226,7 @@ class RuleBasedChatEngineTest {
         withMarks();
         when(tools.marksNeeded(1L, "CS301", "A+")).thenReturn(new NeededDto("CS301", "DBMS", 3, "A+", "NEEDED", 75, 100, 42, 50,
                 List.of(new LadderDto("A+", "NEEDED", 75)), false));
-        ChatReply r = mate.reply(1L, "how much do I need in dbms for an A+?");
+        ChatReply r = ask("how much do I need in dbms for an A+?");
         assertThat(r.toolsUsed()).containsExactly("marks_needed");
         assertThat(r.reply()).contains("A+").contains("DBMS").contains("75 out of 100").contains("42/50");
         assertThat(r.reply()).contains("estimate");
@@ -193,9 +239,9 @@ class RuleBasedChatEngineTest {
         when(tools.marksNeeded(1L, "CS302", "O")).thenReturn(new NeededDto("CS302", "Operating Systems", 3, "O", "NOT_REACHABLE", 0,
                 100, 38, 50, List.of(new LadderDto("O", "NOT_REACHABLE", 0), new LadderDto("A+", "NOT_REACHABLE", 0),
                 new LadderDto("A", "NEEDED", 90)), true));
-        ChatReply r = mate.reply(1L, "marks needed in cs302 for o");
+        ChatReply r = ask("marks needed in cs302 for o");
         assertThat(r.mood()).isEqualTo("honest");
-        assertThat(r.reply()).contains("out of reach").contains("best you can still get is A");
+        assertThat(r.reply()).contains("possible nahi").contains("Best A aa sakta hai");
     }
 
     @Test
@@ -207,17 +253,17 @@ class RuleBasedChatEngineTest {
                 new PlannedSubjectDto("CS301", "DBMS", 4, 42, 50, "A+", 9, "NEEDED", 75, false, false, false, false, List.of()),
                 new PlannedSubjectDto("CS302", "Operating Systems", 4, 38, 50, "A", 8, "NEEDED", 79, false, false, false, false, List.of())),
                 "Typical", false));
-        ChatReply r = mate.reply(1L, "what marks do I need for 8.5 cgpa");
+        ChatReply r = ask("what marks do I need for 8.5 cgpa");
         assertThat(r.toolsUsed()).containsExactly("marks_plan");
-        assertThat(r.reply()).contains("8.65 SGPA").contains("DBMS A+ (75/100)").contains("77.0%").contains("typical 50 + 50");
+        assertThat(r.reply()).contains("8.65 SGPA").contains("DBMS A+ (75/100)").contains("typical 50 + 50");
     }
 
     @Test
     void ordinaryNeedSentencesAreNotMistakenForMarksQuestions() {
-        ChatReply r = mate.reply(1L, "I need a break, what's pending?");
+        ChatReply r = ask("I need a break, what's pending?");
         assertThat(r.toolsUsed()).doesNotContain("marks_needed", "marks_plan");
         when(tools.gpa(anyLong())).thenReturn(new com.campusmate.gpa.GpaService.GpaDto(List.of(), null, 0, null, null, null));
-        ChatReply g = mate.reply(1L, "what SGPA do I need for 8.5?");
+        ChatReply g = ask("what SGPA do I need for 8.5?");
         assertThat(g.toolsUsed()).contains("gpa").doesNotContain("marks_needed", "marks_plan");
     }
     // ---------------------------------------------------------------- the college's attendance bands
@@ -228,14 +274,14 @@ class RuleBasedChatEngineTest {
                 com.campusmate.attendance.domain.AttendanceZone.CONDONATION, 0, 17, true, null, null);
         when(tools.attendanceSummary(anyLong())).thenReturn(new AttendanceSummary(TODAY.minusDays(1), 0, 75, 85,
                 new Overall(31, 40, 77.5, AttendanceStatus.WARNING), List.of(inBand), List.of()));
-        ChatReply r = mate.reply(1L, "can I bunk dbms?");
-        assertThat(r.reply()).contains("below 85%").contains("at least 75%").contains("HOD's condonation").contains("next 17").contains("85% or more");
+        ChatReply r = ask("can I bunk dbms?");
+        assertThat(r.reply()).contains("85% se kam").contains("75% se upar").contains("condonation").contains("next 17");
         assertThat(EMOJI.matcher(r.reply()).find()).isFalse();
     }
 
     @Test
     void withoutAClearBandTheAnswersStayAsBefore() {
-        ChatReply r = mate.reply(1L, "can I bunk dbms?");
+        ChatReply r = ask("can I bunk dbms?");
         assertThat(r.reply()).doesNotContain("condonation").doesNotContain("band");
     }
 }

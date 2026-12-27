@@ -1,8 +1,10 @@
 package com.campusmate.chat;
 
 import com.campusmate.attendance.AttendanceDtos.AttendanceSummary;
+import com.campusmate.attendance.AttendanceDtos.CheckinStatus;
 import com.campusmate.attendance.AttendanceDtos.PendingCheckin;
 import com.campusmate.attendance.AttendanceDtos.SubjectAttendance;
+import com.campusmate.attendance.AttendanceDtos.SubjectInfo;
 import com.campusmate.attendance.AttendanceDtos.WhatIfResult;
 import com.campusmate.attendance.AttendanceService;
 import com.campusmate.attendance.CheckinService;
@@ -13,13 +15,18 @@ import com.campusmate.exam.ExamService.ExamDto;
 import com.campusmate.gpa.GpaService;
 import com.campusmate.gpa.MarksService;
 import com.campusmate.gpa.domain.GpaMath.TargetResult;
+import com.campusmate.planner.Holiday;
+import com.campusmate.planner.HolidayRepository;
 import com.campusmate.planner.PlannerService;
 import com.campusmate.planner.domain.SkipPlanner.PlannerResult;
 import com.campusmate.timetable.TimetableService;
 import com.campusmate.user.UserService;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
@@ -39,11 +46,13 @@ public class StudentTools {
     private final GpaService gpa;
     private final MarksService marks;
     private final UserService users;
+    private final HolidayRepository holidayRepository;
     private final Clock clock;
 
     public StudentTools(AttendanceService attendance, CheckinService checkins, PlannerService planner,
                         TimetableService timetable, DeadlineService deadlines, ExamService exams, GpaService gpa,
-                        MarksService marks, UserService users, Clock clock) {
+                        MarksService marks, UserService users,
+                        HolidayRepository holidayRepository, Clock clock) {
         this.attendance = attendance;
         this.checkins = checkins;
         this.planner = planner;
@@ -53,6 +62,7 @@ public class StudentTools {
         this.gpa = gpa;
         this.marks = marks;
         this.users = users;
+        this.holidayRepository = holidayRepository;
         this.clock = clock;
     }
 
@@ -94,6 +104,51 @@ public class StudentTools {
     public MarksService.MarksDto marks(long userId) { return marks.list(userId); }
 
     public List<PendingCheckin> pendingCheckins(long userId) { return checkins.pending(userId); }
+
+    /** Classes on any date, with the holiday name when that day is one. */
+    public DayClasses timetableDay(long userId, LocalDate date) {
+        String holiday = holidayRepository.findByUserId(userId).stream().filter(h -> h.getDay().equals(date)).map(Holiday::getName).findFirst().orElse(null);
+        List<TimetableService.ClassItem> classes = holiday != null ? List.of()
+                : timetable.week(userId).days().getOrDefault(date.getDayOfWeek(), List.of());
+        return new DayClasses(date, date.getDayOfWeek(), holiday, classes);
+    }
+
+    /** The last classes the student marked one by one (imported totals have no single days). Newest first. */
+    public History attendanceHistory(long userId, String subjectCode) {
+        List<Marked> marked = checkins.recent(userId).stream()
+                .filter(r -> subjectCode == null || subjectCode.isBlank() || r.subjectCode().equalsIgnoreCase(subjectCode))
+                .map(r -> new Marked(r.date(), r.start(), r.subjectCode(), r.status())).toList();
+        return new History(marked, "Only classes marked one by one. Older classes are inside the imported totals, without dates.");
+    }
+
+    /** Holidays from today on. */
+    public List<HolidayDay> holidays(long userId) {
+        return holidayRepository.findByUserId(userId).stream().filter(h -> !h.getDay().isBefore(today()))
+                .sorted(Comparator.comparing(Holiday::getDay)).limit(15).map(h -> new HolidayDay(h.getDay(), h.getName())).toList();
+    }
+
+    public Rules myRules(long userId) {
+        return new Rules(users.threshold(userId), users.clearPercent(userId));
+    }
+
+    /** Not a tool result by itself: names and codes, so short forms and typos can be matched. */
+    List<SubjectInfo> subjects(long userId) { return attendance.subjectList(userId); }
+
+    public record DayClasses(LocalDate date, DayOfWeek weekday, String holiday, List<TimetableService.ClassItem> classes) {
+    }
+
+    public record Marked(LocalDate date, LocalTime start, String subjectCode, CheckinStatus status) {
+    }
+
+    public record History(List<Marked> classes, String note) {
+    }
+
+    public record HolidayDay(LocalDate date, String name) {
+    }
+
+    /** clearPercent: null when the college has no condonation band. */
+    public record Rules(int thresholdPercent, Integer clearPercent) {
+    }
 
     /** Not a tool for the AI: the user's first name and today's date, for greetings. */
     String firstName(long userId) {

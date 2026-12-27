@@ -1,12 +1,18 @@
 {
   "success": true,
   "data": {
-    "reply": "DBMS is at 77.5% (31 of 40). One bunk left, bhai. Use it only if it's really worth it.",
-    "mode": "rules",
+    "reply": "Haan, par bas 1 bunk bacha hai. DBMS 77.5% pe hai.",
+    "mode": "ai",
     "mood": "careful",
-    "toolsUsed": ["safe_to_skip"],
-    "suggestions": ["ok bunking it", "what's pending?", "plan my days off"],
-    "actions": []
+    "toolsUsed": [
+      "safe_to_skip"
+    ],
+    "suggestions": [
+      "OS ka kya scene hai?",
+      "kal bunk kar sakte hain?"
+    ],
+    "actions": [],
+    "note": "2 classes abhi mark nahi hui, isliye number thoda badal sakta hai."
   },
   "error": null
 }

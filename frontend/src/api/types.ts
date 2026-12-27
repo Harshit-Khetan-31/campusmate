@@ -185,5 +185,6 @@ export type ChatReply = {
   toolsUsed: string[]
   suggestions: string[]
   actions: ChatAction[]
+  note: string | null
 }
-export type Brief = { greeting: string; verdict: string; mood: Mood; chips: string[] }
+export type ChatTurn = { role: 'me' | 'mate'; text: string }

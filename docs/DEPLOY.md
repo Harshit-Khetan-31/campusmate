@@ -22,7 +22,7 @@ Order: database → backend → frontend → connect the two → smoke test. Abo
    Dockerfile Path **`backend/Dockerfile`** · Docker Build Context Directory **`.`** · Health Check Path **`/api/health`**.
 3. Environment variables:
    `DATABASE_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (same as local is fine), `FRONTEND_ORIGIN` (fill after step 4),
-   optional `GROQ_API_KEY` (and `GROQ_MODEL` if you want a different model than `llama-3.3-70b-versatile`).
+   optional `GROQ_API_KEY` (and `GROQ_CHAT_MODEL` if you want a different model than `openai/gpt-oss-120b`; `GROQ_MODEL` is no longer read). `CHAT_DAILY_PER_STUDENT` (default 20) limits AI messages per student, because the free Groq quota is shared by everyone.
    The same key reads timetable/attendance photos with `GROQ_VISION_MODEL` (default `qwen/qwen3.8-27b`, a Groq preview
    model in Dec 2026; if Groq retires it, set this to the current vision model from console.groq.com/docs/vision).
 4. Deploy. The first build takes ~5-8 minutes. Open `https://<service>.onrender.com/api/health` → `{"success":true,"data":{"status":"UP"}...}`.

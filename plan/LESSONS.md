@@ -9,3 +9,6 @@
 - A saved copy of `/me` said "no data yet" and sent a returning student to the welcome page. Rule: saved answers may be shown, but only a fresh answer may decide where to go.
 - Saved answers could cross from one student to the next on a shared computer (a tab that slept through a sign-out wrote its answer under the new login). Rule: label everything saved with whose login it is, check the login is still current before writing, and end a login with a full page load.
 - Render deploy failed with DependencyResolutionException although the same commit built on the laptop: one library download failed, and `dependency:go-offline` leaves about 30 files for the package step. Rule: Docker builds go through `backend/docker-mvn.sh` (retry, then Google's copy of Maven Central), and a push is not "live" until the live site proves it.
+- Mate silently fell back to keyword answers because Groq retired `llama-3.3-70b-versatile`. Rule: keep a backup model, show "Basic mode" in the chat, and log the HTTP status of a failed AI call.
+- The number guard accepted "2 bunks" because a list of 2 subjects also counted as proof of a 2. Rule: a list length proves only a count, never bunks or percentages.
+- A local check talked to an old copy of the server that was still running after `timeout` ended Maven. Rule: stop the Java process itself, then check.

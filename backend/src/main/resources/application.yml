@@ -57,7 +57,10 @@ app:
   groq:
     api-key: ${GROQ_API_KEY:}       # optional: without it Mate uses the rule-based engine
     base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
-    model: ${GROQ_MODEL:llama-3.3-70b-versatile}
+    # A new name on purpose: an old GROQ_MODEL left on Render named a model Groq has retired.
+    model: ${GROQ_CHAT_MODEL:openai/gpt-oss-120b}
+    backup-model: ${GROQ_CHAT_BACKUP_MODEL:openai/gpt-oss-20b}
+    daily-per-student: ${CHAT_DAILY_PER_STUDENT:20}   # AI answers per student per day, then basic mode
     vision-model: ${GROQ_VISION_MODEL:qwen/qwen3.8-27b}   # reads timetable/attendance photos (Groq preview model, Dec 2026)
   frontend-origin: ${FRONTEND_ORIGIN:http://localhost:5173}
   rate-limit-enabled: true

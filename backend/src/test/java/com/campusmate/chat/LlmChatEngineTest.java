@@ -2,32 +2,225 @@ package com.campusmate.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.campusmate.attendance.AttendanceDtos.AttendanceSummary;
+import com.campusmate.attendance.AttendanceDtos.CheckinStatus;
+import com.campusmate.attendance.AttendanceDtos.Overall;
+import com.campusmate.attendance.AttendanceDtos.PendingCheckin;
+import com.campusmate.attendance.AttendanceDtos.SubjectInfo;
+import com.campusmate.attendance.domain.AttendanceStatus;
+import com.campusmate.chat.ChatDtos.ChatReply;
+import com.campusmate.chat.ChatDtos.Turn;
+import com.campusmate.chat.ChatService.AiUnavailable;
+import com.campusmate.common.CampusMateException;
+import com.campusmate.common.ErrorCode;
+import com.campusmate.timetable.Kind;
+import com.campusmate.timetable.TimetableService;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+/** The AI engine with a scripted AI: what we send, which tools run, and what never reaches the student. */
 class LlmChatEngineTest {
 
-    @Test
-    void stripsEmojis() {
-        assertThat(LlmChatEngine.clean("DBMS is fine \uD83D\uDE0E go chill \u2705")).isEqualTo("DBMS is fine go chill");
+    static final ObjectMapper JSON = new ObjectMapper().registerModule(new JavaTimeModule()).disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+
+    StudentTools tools;
+    RuleBasedChatEngine rules;
+    Deque<Object> script;
+    List<ObjectNode> sent;
+    List<Integer> waited = new ArrayList<>();
+    LlmChatEngine mate;
+
+    @BeforeEach
+    void setUp() {
+        tools = mock(StudentTools.class);
+        when(tools.today()).thenReturn(LocalDate.of(2026, 12, 28));
+        when(tools.subjects(anyLong())).thenReturn(List.of(new SubjectInfo("CS301", "DBMS", 4, null, null, true, true),
+                new SubjectInfo("CS302", "Operating Systems", 4, null, null, true, true)));
+        when(tools.safeToSkip(anyLong(), anyString())).thenReturn(RuleBasedChatEngineTest.DBMS);
+        when(tools.attendanceSummary(anyLong())).thenReturn(new AttendanceSummary(null, 0, 75,
+                new Overall(31, 40, 77.5, AttendanceStatus.WARNING), List.of(RuleBasedChatEngineTest.DBMS)));
+        rules = new RuleBasedChatEngine(tools);
+        script = new ArrayDeque<>();
+        sent = new ArrayList<>();
+        mate = engine("key");
+    }
+
+    private LlmChatEngine engine(String key) {
+        return new LlmChatEngine(tools, rules, JSON, key, "https://example.invalid", "openai/gpt-oss-120b", "openai/gpt-oss-20b") {
+            @Override
+            void pause(int seconds) {
+                waited.add(seconds);
+            }
+
+            @Override
+            JsonNode call(ObjectNode body, long until) {
+                sent.add(body.deepCopy());
+                Object next = script.pop();
+                if (next instanceof RuntimeException e) {
+                    throw e;
+                }
+                return (JsonNode) next;
+            }
+        };
+    }
+
+    private static JsonNode says(String text) {
+        return JSON.createObjectNode().put("content", text);
+    }
+
+    private static JsonNode calls(String tool, String args) {
+        ObjectNode n = JSON.createObjectNode();
+        ObjectNode c = n.putArray("tool_calls").addObject().put("id", "c1").put("type", "function");
+        c.putObject("function").put("name", tool).put("arguments", args);
+        return n;
     }
 
     @Test
-    void rejectsNumbersThatAreNotInToolResults() {
-        String tools = "{\"subjectCode\":\"CS301\",\"attended\":31,\"total\":40,\"percent\":77.5,\"canSkip\":1}";
-        LlmChatEngine.checkNumbers("DBMS is at 77.5% with 1 bunk left.", tools);
-        assertThatThrownBy(() -> LlmChatEngine.checkNumbers("DBMS is at 80% so bunk 3.", tools))
-                .isInstanceOf(IllegalStateException.class);
+    void smallTalkUsesNoToolAndNoData() {
+        script.add(says("Bas badhiya, tu bata?"));
+        ChatReply r = mate.reply(1L, "whats up", List.of());
+        assertThat(r.mode()).isEqualTo("ai");
+        assertThat(r.toolsUsed()).isEmpty();
+        assertThat(r.suggestions()).isEmpty();
+        verify(tools, never()).attendanceSummary(anyLong());
+        assertThat(sent.get(0).toString()).contains("CS302 = Operating Systems").doesNotContain("77.5");
     }
 
     @Test
-    void numbersMustMatchWholeTokens() {
-        String tools = "{\"percent\":77.5,\"attended\":31}";
-        // 7 only appears inside 77.5 and 3 only inside 31: neither counts as evidence.
-        assertThatThrownBy(() -> LlmChatEngine.checkNumbers("You can skip 7 classes.", tools))
-                .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> LlmChatEngine.checkNumbers("You attended 3.", tools))
-                .isInstanceOf(IllegalStateException.class);
-        LlmChatEngine.checkNumbers("You attended 31 and sit at 77.5.", tools);
+    void aDataAnswerComesFromTheTool() {
+        script.add(calls("safe_to_skip", "{\"subjectCode\":\"CS301\"}"));
+        script.add(says("DBMS 77.5% pe hai \uD83D\uDE0E, **1 bunk** bacha hai."));
+        ChatReply r = mate.reply(1L, "dbms?", List.of());
+        assertThat(r.reply()).isEqualTo("DBMS 77.5% pe hai , 1 bunk bacha hai.");
+        assertThat(r.toolsUsed()).containsExactly("safe_to_skip");
+        assertThat(r.mood()).isEqualTo("careful");
+    }
+
+    @Test
+    void aWrongNumberGetsOneRewriteThenIsRefused() {
+        script.add(calls("safe_to_skip", "{\"subjectCode\":\"CS301\"}"));
+        script.add(says("DBMS 80% pe hai."));
+        script.add(says("DBMS 77.5% pe hai."));
+        assertThat(mate.reply(1L, "dbms?", List.of()).reply()).isEqualTo("DBMS 77.5% pe hai.");
+
+        script.add(says("DBMS 80% pe hai."));
+        script.add(says("DBMS 81% pe hai."));
+        assertThatThrownBy(() -> mate.reply(1L, "dbms?", List.of())).isInstanceOf(AiUnavailable.class);
+    }
+
+    @Test
+    void earlierMessagesAreContextButNotProof() {
+        List<Turn> history = List.of(new Turn("me", "os?"), new Turn("mate", "OS 91% pe hai."));
+        script.add(says("Haan, 91% pe hai."));
+        script.add(says("91% bola na."));
+        assertThatThrownBy(() -> mate.reply(1L, "sach me?", history)).isInstanceOf(AiUnavailable.class);
+        assertThat(sent.get(0).path("messages")).hasSize(4);
+        assertThat(sent.get(0).path("messages").get(2).path("role").asText()).isEqualTo("assistant");
+    }
+
+    @Test
+    void theBackupModelStepsInWhenTheMainOneIsBusy() {
+        script.add(new AiUnavailable("HTTP 429"));
+        script.add(says("Haan bol?"));
+        assertThat(mate.reply(1L, "hey", List.of()).reply()).isEqualTo("Haan bol?");
+        assertThat(sent.get(1).path("model").asText()).isEqualTo("openai/gpt-oss-20b");
+    }
+
+    @Test
+    void twoDraftsGluedTogetherBecomeOne() {
+        assertThat(LlmChatEngine.clean("Exams ka pressure hota hai, thoda break le.Bilkul yaar, thoda relax kar aur break le."))
+                .isEqualTo("Exams ka pressure hota hai, thoda break le.");
+        assertThat(LlmChatEngine.clean("Haan yaar.Java mein 6 bunks bache hain, aaram se le.")).isEqualTo("Haan yaar. Java mein 6 bunks bache hain, aaram se le.");
+        assertThat(LlmChatEngine.clean("OS 67.5% pe hai. B.Tech hai bhai.")).isEqualTo("OS 67.5% pe hai. B.Tech hai bhai.");
+    }
+
+    @Test
+    void courseCodesBecomeNames() {
+        assertThat(LlmChatEngine.withNames("CS302 attend kar, DBMS (CS301) chhod sakte ho.", tools.subjects(1L)))
+                .isEqualTo("Operating Systems attend kar, DBMS chhod sakte ho.");
+    }
+
+    @Test
+    void aShortBusyMomentIsWaitedOutButALongOneIsNot() {
+        script.addAll(List.of(new AiUnavailable("HTTP 429", 20), new AiUnavailable("HTTP 429", 3), says("Haan bol?")));
+        assertThat(mate.reply(1L, "hey", List.of()).reply()).isEqualTo("Haan bol?");
+        assertThat(waited).containsExactly(3);
+        assertThat(sent.get(2).path("model").asText()).isEqualTo("openai/gpt-oss-20b");
+        script.addAll(List.of(new AiUnavailable("HTTP 429", 800), new AiUnavailable("HTTP 429", 900)));
+        assertThatThrownBy(() -> mate.reply(1L, "hey", List.of())).isInstanceOf(AiUnavailable.class);
+        assertThat(waited).hasSize(1);
+    }
+
+    @Test
+    void sayingYouBunkedShowsAButtonAndSavesNothing() {
+        when(tools.todayClasses(anyLong())).thenReturn(new TimetableService.Today(LocalDate.of(2026, 12, 28), List.of(new TimetableService.ClassItem(
+                LocalTime.of(9, 0), LocalTime.of(10, 0), "CS301", "DBMS", "R204", Kind.LECTURE, TimetableService.When.DONE))));
+        when(tools.whatIf(anyLong(), anyString(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(new com.campusmate.attendance.AttendanceDtos.WhatIfResult(RuleBasedChatEngineTest.DBMS, RuleBasedChatEngineTest.subject("CS301", "DBMS", 31, 42)));
+        when(tools.myRules(anyLong())).thenReturn(new StudentTools.Rules(75, null));
+        script.add(calls("offer_checkin", "{\"subjectCode\":\"CS301\",\"status\":\"BUNKED\"}"));
+        ChatReply r = mate.reply(1L, "dbms bunk kar diya", List.of());
+        assertThat(r.reply()).contains("73.8%").contains("tabhi save hoga");
+        assertThat(sent).hasSize(1);
+        assertThat(r.actions()).singleElement().satisfies(a -> assertThat(a.entry().status()).isEqualTo(CheckinStatus.BUNKED));
+    }
+
+    @Test
+    void missingDataOrAnUnknownToolIsToldToTheAiNotACrash() {
+        when(tools.daysOff(anyLong(), any(), any())).thenThrow(new CampusMateException(ErrorCode.NO_DATA, "Add your timetable first."));
+        script.add(calls("days_off", "{\"from\":\"2026-12-29\",\"to\":\"2026-12-29\"}"));
+        script.add(calls("drop_table", "{}"));
+        script.add(says("Pehle timetable add kar de."));
+        assertThat(mate.reply(1L, "kal off?", List.of()).reply()).contains("timetable");
+        assertThat(sent.get(1).toString()).contains("Add your timetable first.");
+        assertThat(sent.get(2).toString()).contains("no tool called drop_table");
+    }
+
+    @Test
+    void theStudentIdNeverComesFromTheAi() {
+        script.add(calls("safe_to_skip", "{\"subjectCode\":\"CS301\",\"userId\":2}"));
+        script.add(says("DBMS 77.5% pe hai."));
+        mate.reply(1L, "dbms?", List.of());
+        verify(tools).safeToSkip(1L, "CS301");
+        assertThat(sent.get(0).path("tools").toString()).doesNotContainIgnoringCase("userId");
+    }
+
+    @Test
+    void afterTheDailyLimitOrWithoutAKeyTheBasicModeAnswers() {
+        ChatService service = new ChatService(tools, rules, mate, 1);
+        script.add(says("Haan bol?"));
+        assertThat(service.chat(1L, "hey", List.of()).mode()).isEqualTo("ai");
+        assertThat(service.chat(1L, "hey", List.of()).mode()).isEqualTo("rules");
+        assertThat(new ChatService(tools, rules, engine(" "), 5).chat(1L, "hey", List.of()).mode()).isEqualTo("rules");
+    }
+
+    @Test
+    void unmarkedClassesAreASmallNoteUnderAttendanceOnly() {
+        when(tools.pendingCheckins(anyLong())).thenReturn(List.of(new PendingCheckin(LocalDate.of(2026, 12, 28), LocalTime.of(9, 0), LocalTime.of(10, 0), "CS301", "DBMS")));
+        ChatService service = new ChatService(tools, rules, mate, 10);
+        script.add(calls("safe_to_skip", "{\"subjectCode\":\"CS301\"}"));
+        script.add(says("DBMS 77.5% pe hai."));
+        assertThat(service.chat(1L, "dbms?", List.of()).note()).startsWith("1 class abhi mark nahi hui");
+        script.add(says("Haan bol?"));
+        assertThat(service.chat(1L, "hey", List.of()).note()).isNull();
     }
 }

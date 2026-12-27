@@ -123,3 +123,12 @@ button.reg-line:hover { background: rgba(243, 210, 100, 0.22); }
 .ticket-done { background: #d9d1bb; }
 .stamp { display: inline-block; padding: 2px 12px; border: 3px solid currentColor; border-radius: 4px; font: 700 1.35rem var(--font-hand); rotate: -4deg; white-space: nowrap; }
 .hall-ticket { border-top: 0; border-left: 10px dotted var(--color-board); }
+
+/* Mate's chat: a message settles in, and three chalk dots while he types. */
+@keyframes mate-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes mate-dot { 0%, 60%, 100% { opacity: 0.35; transform: none; } 30% { opacity: 1; transform: translateY(-4px); } }
+.mate-in { animation: mate-in 0.22s ease-out; }
+.mate-dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: mate-dot 1.1s infinite; }
+.mate-dots i:nth-child(2) { animation-delay: 0.15s; }
+.mate-dots i:nth-child(3) { animation-delay: 0.3s; }
+@media (prefers-reduced-motion: reduce) { .mate-in, .mate-dots i { animation: none; } }
