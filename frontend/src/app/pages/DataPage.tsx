@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { deleteMyData, loadSample, setThreshold } from '../../api/endpoints'
+import { deleteMyData, loadSample, logoutAll, setThreshold } from '../../api/endpoints'
 import { useAuth } from '../../auth/useAuth'
 import { RuleSettings } from '../../components/RuleSettings'
 import { Btn, Label, Panel, Title } from '../../components/ui'
@@ -9,7 +9,7 @@ import { DropImport, QuickAdd, SubjectsPanel, TemplateLinks } from './importPart
 import { PhotoImport } from './PhotoImport'
 
 export default function DataPage() {
-  const { user } = useAuth()
+  const { user, signOut } = useAuth()
   const [params] = useSearchParams()
   const qc = useQueryClient()
   const [rule, setRule] = useState(user?.thresholdPercent ?? 75)
@@ -23,6 +23,8 @@ export default function DataPage() {
     mutationFn: deleteMyData,
     onSuccess: () => { qc.invalidateQueries(); setAsking(false); setConfirm(''); setMsg('All your data is deleted. Add it again below whenever you like.') },
   })
+  const [askingOut, setAskingOut] = useState(false)
+  const everywhere = useMutation({ mutationFn: logoutAll, onSuccess: signOut })
   const refreshed = () => { qc.invalidateQueries(); setMsg('Imported. If a timetable added subjects, type their attendance under "Attendance" below.') }
 
   return (
@@ -56,6 +58,19 @@ export default function DataPage() {
           <Label>Sample data</Label>
           <p className="mt-2 font-hand text-lg">This is a guest account with made-up data. Reload it any time to start over.</p>
           <Btn className="mt-3" onClick={() => sample.mutate()} disabled={sample.isPending}>Reload sample data</Btn>
+        </Panel>
+      )}
+      {!user?.demo && (
+        <Panel>
+          <Label>Your logins</Label>
+          <p className="mt-2 font-hand text-lg">Lost a phone, or stayed signed in on a shared computer? End every login at once. You will need your password again, here too. The other devices clear themselves the next time they are online.</p>
+          {!askingOut ? <Btn className="mt-3" onClick={() => setAskingOut(true)}>Sign out on all devices</Btn> : (
+            <div className="mt-3 flex flex-wrap gap-3">
+              <Btn variant="main" disabled={everywhere.isPending} onClick={() => everywhere.mutate()}>{everywhere.isPending ? 'Signing out...' : 'Yes, sign out everywhere'}</Btn>
+              <Btn variant="quiet" onClick={() => setAskingOut(false)}>Cancel</Btn>
+            </div>
+          )}
+          {everywhere.error && <p className="mt-2 text-chalk-red" role="alert">{everywhere.error.message}</p>}
         </Panel>
       )}
       <Panel className="border-chalk-red/50">

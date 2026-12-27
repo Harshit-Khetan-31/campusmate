@@ -1,4 +1,5 @@
 import { API_URL, api, authHeader } from './client'
+import { getToken, renewalDue, replaceToken } from '../auth/session'
 import type {
   AttendanceSummary, AuthResult, Brief, ChatReply, CheckinEntry, Deadline, DegreePlan, Exam, Gpa, GpaTarget, GradingScheme,
   ImportResult, Marks, MarksPlan, SubjectInfo, PhotoRead, PendingCheckin, PlannerResult, RecentCheckin, SchemeCheck, Today, User, Week,
@@ -8,11 +9,20 @@ import type {
 // One function per endpoint in contracts/API.md.
 const json = (body: unknown) => JSON.stringify(body)
 
-export const register = (name: string, email: string, password: string) =>
-  api<AuthResult>('/auth/register', { method: 'POST', body: json({ name, email, password }) })
-export const login = (email: string, password: string) =>
-  api<AuthResult>('/auth/login', { method: 'POST', body: json({ email, password }) })
+export const register = (name: string, email: string, password: string, remember: boolean) =>
+  api<AuthResult>('/auth/register', { method: 'POST', body: json({ name, email, password, remember }) })
+export const login = (email: string, password: string, remember: boolean) =>
+  api<AuthResult>('/auth/login', { method: 'POST', body: json({ email, password, remember }) })
 export const demoLogin = () => api<AuthResult>('/auth/demo', { method: 'POST' })
+export const logoutAll = () => api<{ signedOut: boolean }>('/auth/logout-all', { method: 'POST' })
+/** If this fails (server asleep, no internet) the old token simply stays; the next visit tries again. */
+export async function renewLogin() {
+  const old = getToken()
+  if (!old || !renewalDue()) return
+  try {
+    replaceToken(old, (await api<{ token: string }>('/auth/renew', { method: 'POST' })).token)
+  } catch { /* a refused token is already handled in api() */ }
+}
 export const getMe = () => api<User>('/me')
 export const setThreshold = (thresholdPercent: number, clearPercent: number | null) =>
   api<User>('/me/settings', { method: 'PATCH', body: json({ thresholdPercent, clearPercent }) })

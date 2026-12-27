@@ -1,0 +1,11 @@
+{
+  "request": { "email": "asha@example.com", "password": "not-a-real-password", "remember": true },
+  "response": {
+    "success": true,
+    "data": {
+      "token": "<jwt>",
+      "user": { "id": 7, "name": "Asha", "email": "asha@example.com", "thresholdPercent": 75, "clearPercent": null, "hasData": true, "demo": false }
+    },
+    "error": null
+  }
+}

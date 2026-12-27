@@ -18,4 +18,13 @@ public final class CurrentUser {
         }
         return id;
     }
+
+    /** The verified token's details, for renewing it. */
+    static JwtService.Login login() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getDetails() instanceof JwtService.Login login)) {
+            throw new CampusMateException(ErrorCode.UNAUTHENTICATED, "Please log in.");
+        }
+        return login;
+    }
 }

@@ -37,6 +37,10 @@ public class User {
     @Column(name = "planned_credits")
     private Integer plannedCredits;
 
+    /** Read-only here: only UserRepository.raiseTokenVersion changes it, so saving settings can never put an old number back. */
+    @Column(name = "token_version", insertable = false, updatable = false)
+    private int tokenVersion;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
 
@@ -55,6 +59,7 @@ public class User {
     public String getPasswordHash() { return passwordHash; }
     public int getThresholdPercent() { return thresholdPercent; }
     public void setThresholdPercent(int thresholdPercent) { this.thresholdPercent = thresholdPercent; }
+    public int getTokenVersion() { return tokenVersion; }
     public Integer getClearPercent() { return clearPercent; }
     public void setClearPercent(Integer clearPercent) { this.clearPercent = clearPercent; }
     public int getTotalSemesters() { return totalSemesters; }

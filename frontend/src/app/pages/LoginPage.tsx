@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ApiFailure, MAIN_SITE, onWaking, wakeServer } from '../../api/client'
 import { demoLogin, login, register } from '../../api/endpoints'
+import { hasToken } from '../../auth/session'
 import { useAuth } from '../../auth/useAuth'
 import { Btn } from '../../components/ui'
 import { LoginMate } from '../LoginMate'
@@ -28,6 +29,8 @@ export default function LoginPage({ register: isRegister = false }: { register?:
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [keep, setKeep] = useState(true)
+  const [alreadyIn] = useState(hasToken) // checked once: signing in below decides itself where to go
   useEffect(wakeServer, [])
   // Download the app screens while the student types, so the first screen after login appears at once.
   useEffect(() => { void preloadAppScreens() }, [])
@@ -37,9 +40,9 @@ export default function LoginPage({ register: isRegister = false }: { register?:
   useEffect(() => onWaking(setWaking), [])
 
   const submit = useMutation({
-    mutationFn: () => (isRegister ? register(name, email, password) : login(email, password)),
+    mutationFn: () => (isRegister ? register(name, email, password, keep) : login(email, password, keep)),
     onSuccess: (r) => {
-      signIn(r)
+      signIn(r, keep)
       navigate(r.user.hasData ? '/app' : '/app/welcome')
     },
   })
@@ -60,6 +63,8 @@ export default function LoginPage({ register: isRegister = false }: { register?:
         : focus === 'email' && email ? (email.includes('@') ? 'Looks like a proper email.' : 'Keep going...')
           : focus === 'name' && name ? `Nice to meet you, ${name.split(' ')[0]}.`
             : isRegister ? 'New here? Make an account, and your data stays yours.' : 'Welcome back. Log in and I\'ll pull up your board.'
+
+  if (alreadyIn) return <Navigate to="/app" replace />
 
   const field = 'mt-1 min-h-12 w-full rounded-sm border-2 border-chalk/40 bg-board-dark/60 px-4 text-base text-chalk focus:border-chalk-yellow focus:outline-none'
   return (
@@ -95,6 +100,13 @@ export default function LoginPage({ register: isRegister = false }: { register?:
             </span>
           )}
           {err?.fields.password && <span className="text-sm text-chalk-red">Password {err.fields.password}</span>}
+        </label>
+        <label className="flex min-h-11 cursor-pointer items-start gap-3">
+          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} className="mt-1 size-5 shrink-0 accent-chalk-yellow" />
+          <span>
+            <span className="font-hand text-lg">Keep me signed in on this device</span>
+            <span className="block text-sm text-chalk-dim">Turn this off on a shared computer.</span>
+          </span>
         </label>
         {submit.error && !err?.fields.email && !err?.fields.password && !err?.fields.name && (
           <LoginError error={submit.error} page={isRegister ? '/register' : '/login'} />

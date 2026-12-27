@@ -1,5 +1,6 @@
 # CampusMate API (v1)
-Base: `/api`. JSON. Auth: `Authorization: Bearer <jwt>` on everything except `/api/health`, `/api/auth/*`.
+Base: `/api`. JSON. Auth: `Authorization: Bearer <jwt>` on everything except `/api/health`, `/api/auth/register`, `/api/auth/login` and `/api/auth/demo`.
+A login that was cancelled, expired or belongs to a deleted account gets 401 UNAUTHENTICATED.
 Envelope: `{ "success": bool, "data": T|null, "error": { "code", "message", "fields" }|null }`.
 Status labels: `SAFE | WARNING | DANGER | NO_CLASSES`. Threshold `p` default 75 (user setting).
 Dates `YYYY-MM-DD`, times `HH:mm`. All numbers are computed in Java from the signed-in user's own data.
@@ -8,9 +9,11 @@ Dates `YYYY-MM-DD`, times `HH:mm`. All numbers are computed in Java from the sig
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
 | GET | /health | – | `{status:"UP"}` |
-| POST | /auth/register | `{name,email,password}` (password ≥ 8) | `{token,user}` |
-| POST | /auth/login | `{email,password}` | `{token,user}` |
-| POST | /auth/demo | – | `{token,user}`: a fresh private demo account already loaded with sample data (one click, no sign-up) |
+| POST | /auth/register | `{name,email,password,remember?}` (password ≥ 8; `remember` as in login) | `{token,user}` |
+| POST | /auth/login | `{email,password,remember?}` | `{token,user}`. `remember` true = keep me signed in on this device: valid 30 days, renewable up to 180 days after the password was typed. false (default) = 24 h, not renewable. Example: `contracts/examples/auth-login.json` |
+| POST | /auth/demo | – | `{token,user}`: a fresh private demo account already loaded with sample data (one click, no sign-up). Never kept |
+| POST | /auth/renew | – (kept login) | `{token}`: the same login with a fresh 30 days. 403 FORBIDDEN for a login that is not kept |
+| POST | /auth/logout-all | – (login) | `{signedOut:true}`: every token of this student stops working, this one too |
 | GET | /me | – | `User` = `{id,name,email,thresholdPercent,clearPercent|null,hasData,demo}` |
 | PATCH | /me/settings | `{thresholdPercent (50–100), clearPercent (51–100, above the rule) or null/omitted for none}` | `User`. `clearPercent` = the college's minimum requirement (e.g. 85): at least it is clear, from the rule up to it the student can apply for the HOD's condonation, below the rule is not eligible |
 | PATCH | /subjects/{code}/component | `{componentOf: code|null, part: THEORY|LAB}` | `AttendanceSummary`. Links a subject as the theory/lab part of another (integrated course); null unlinks. 400 for itself, nesting or a bad part; 404 for an unknown subject |

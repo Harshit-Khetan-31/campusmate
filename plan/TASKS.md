@@ -32,14 +32,14 @@ Order: P0 → P1.1-1.5 → P2.1, 2.5, 2.4, 2.3, 2.2, 2.7, 2.6, 2.8 → invite 5-
 - [ ] **P0.3** Decide the main branch (repo has local `master`, remote only `feature/demo-build`), confirm Render/Vercel deploy from it, verify GPA-only fix live.
 ### P1 Speed and "server not found"
 - [ ] **P1.1** Diagnose with 3-5 friends on different networks (screenshot errors, `nslookup` vercel.app / onrender.com).
-- [ ] **P1.2** UptimeRobot/cron-job.org ping `https://campusmate-01na.onrender.com/api/health` every 5 min (student); keep GitHub cron as backup.
+- [x] **P1.2** (student added the monitor 2026-12-27) UptimeRobot/cron-job.org ping `https://campusmate-01na.onrender.com/api/health` every 5 min (student); keep GitHub cron as backup.
 - [x] **P1.3** (done 2026-12-27: start-up CPU 44.9 s -> 16.3 s in Docker; live: 100.8 s, still too slow, so P1.2 matters most) Measure Java cold start in Docker (512 MB), then lazy init / CDS / TieredStopAtLevel=1; numbers in DECISIONS.md.
 - [x] **P1.4** (done 2026-12-27) Lazy-load all app pages, drop unused three/drei/R3F, preload Today, cache headers for hashed assets.
 - [x] **P1.5** (done 2026-12-27; pays off fully once P2.1 keeps students signed in) Skeleton cards + persisted last-known data ("last updated hh:mm") so returning students see numbers at once.
 - [ ] **P1.6** (only if P1.1 shows DNS trouble or at public launch) own domain + Cloudflare DNS.
 - [ ] **P1.7** (only if cold starts remain) Render Starter.
 ### P2 Trust, privacy, accounts (before inviting strangers)
-- [ ] **P2.1** Stay signed in (localStorage + "keep me signed in", longer/rotating token, sign-out-this-device).
+- [x] **P2.1** (built 2026-12-27, plan/SIGNIN-PLAN.md) Stay signed in (localStorage + "keep me signed in", longer/rotating token, sign-out-this-device).
 - [ ] **P2.2** Continue with Google (`POST /auth/google`, ID token verified against Google JWKS).
 - [ ] **P2.3** Forgot password (hashed single-use token, 30 min, Brevo email, V3 migration).
 - [ ] **P2.4** Delete my account (`DELETE /me`, typed confirm).

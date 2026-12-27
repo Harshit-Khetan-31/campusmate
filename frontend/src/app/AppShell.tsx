@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
-import { hasToken } from '../api/client'
+import { renewLogin } from '../api/endpoints'
+import { hasToken } from '../auth/session'
 import { useAuth } from '../auth/useAuth'
 import { StaleNote } from '../components/StaleNote'
 import { ErrorBox, MateFace, Skeleton } from '../components/ui'
@@ -16,7 +17,7 @@ const NAV = [
 
 /** Five places only, plus Mate one tap away. Everything else lives behind "Your data". */
 export default function AppShell() {
-  const { user, loading, error, signOut } = useAuth()
+  const { user, fresh, loading, error, signOut } = useAuth()
   const location = useLocation()
   const [sheet, setSheet] = useState(false)
   const [menu, setMenu] = useState(false)
@@ -26,13 +27,18 @@ export default function AppShell() {
     setMenu(false)
   }, [location.pathname])
 
+  // Once per visit, after the server has answered: a kept login older than a day gets a fresh 30 days.
+  const signedIn = !!user
+  useEffect(() => { if (signedIn) void renewLogin() }, [signedIn])
+
   if (!hasToken()) return <Navigate to="/login" replace />
   if (loading) return <div className="mx-auto max-w-5xl p-6"><Skeleton what="your account" /></div>
   // A failed refresh keeps the saved account on screen; an expired login is already handled by hasToken above.
   if (!user) return <div className="p-6"><ErrorBox error={error ?? new Error('Please log in again.')} retry={signOut} /></div>
 
   const onboardingFree = ['/app/welcome', '/app/data', '/app/chat', '/app/gpa'].includes(location.pathname)
-  if (!user.hasData && !onboardingFree) return <Navigate to="/app/welcome" replace />
+  // Only the server's own answer may send someone to the welcome steps: they may have added data on another device.
+  if (fresh && !user.hasData && !onboardingFree) return <Navigate to="/app/welcome" replace />
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
     `block rounded-sm px-4 py-2.5 font-hand text-lg transition ${isActive ? 'bg-chalk/10 text-chalk-yellow' : 'text-chalk hover:text-chalk-yellow'}`

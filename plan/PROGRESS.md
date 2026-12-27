@@ -60,9 +60,12 @@
 - Live cold start after P1.3: 100.8 s timed, 133+ s seen by the student. Making it faster is not enough; it must not sleep.
 - Connection pool holds nothing when idle, so 24/7 pings do not use up Neon's free compute. 169 backend tests pass (24 on Neon).
 - Student to do: UptimeRobot, HTTP(s), every 5 min, https://campusmate-01na.onrender.com/api/health. After a week, check Neon's usage page.
+## 2026-12-27 late
+- The student added the UptimeRobot monitor (P1.2); a 22-minute quiet check of the live server is running.
+- P2.1 built as planned (plan/SIGNIN-PLAN.md): 179 backend tests pass in a Java 21 container with a throwaway Postgres (26 of them API tests); 55+ checks pass in headless Chrome, including closing and reopening the browser. security-reviewer: backend clean; 5 browser findings fixed and tested (a stale tab or late answer could mix two students on a shared computer, expired login still showed saved numbers, refused login stayed on screen, unticked logins out of step). Test on a throwaway Postgres (V4 must not reach Neon from the laptop).
 ## Next (product plan)
 1. Student: add UptimeRobot monitor on https://campusmate-01na.onrender.com/api/health every 5 min (P1.2); ask friends for error screenshots (P1.1); decide main branch (P0.3).
-2. After the P1.3 image is deployed: measure the live cold start (before: 174 s and 141 s). Then P2.1 (stay signed in): plan + "ok" first, it is an auth task.
+2. After the P1.3 image is deployed: measure the live cold start (before: 174 s and 141 s). Then P2.5 (privacy and terms pages + consent at sign-up).
 
 ## Next
 1. Student reviews the uncommitted GPA work (T10-T12 + calibration + marks fix), then commit and push feature/demo-build. The new backend applies migration V2 on its first start on Render; do NOT apply V2 to Neon from a laptop before that (the old backend would refuse to start).

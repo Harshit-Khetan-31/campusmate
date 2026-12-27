@@ -26,7 +26,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Stateless API security: no sessions, no CSRF (we use a Bearer token, not cookies), CORS only from FRONTEND_ORIGIN.
- * Public: health and auth. Everything else needs a valid JWT, checked by {@link JwtAuthFilter}.
+ * Public: health, sign-up, login and the guest account. Everything else needs a valid JWT, checked by {@link JwtAuthFilter}.
  */
 @Configuration
 public class SecurityConfig {
@@ -41,7 +41,9 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/health", "/actuator/health", "/auth/**", "/error").permitAll()
+                        .requestMatchers("/health", "/actuator/health", "/error").permitAll()
+                        // Listed one by one: /auth/renew and /auth/logout-all need a login.
+                        .requestMatchers("/auth/register", "/auth/login", "/auth/demo").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(e -> e

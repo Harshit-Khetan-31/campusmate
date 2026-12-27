@@ -2,6 +2,8 @@
 // Production: same-origin "/api", which Vercel forwards to the Render backend (frontend/vercel.json). The browser then only
 // ever talks to the site's own address, so networks that block *.onrender.com (some college/hostel Wi-Fi) still work,
 // and there is no CORS step. Local dev: VITE_API_URL or the Spring Boot dev server.
+import { getToken, tokenRefused } from '../auth/session'
+
 export const API_URL: string = import.meta.env.PROD
   ? (import.meta.env.VITE_API_DIRECT === '1' && import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL : '/api')
   : import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api'
@@ -19,25 +21,10 @@ export class ApiFailure extends Error {
   }
 }
 
-/** Where the login lives. The saved answers in lastKnown.ts use the same place, so both end together. */
-export const loginStorage: Storage = sessionStorage
-let token: string | null = loginStorage.getItem('cm.token')
-
-let tokenChanged: () => void = () => undefined
-export function onTokenChange(listener: () => void) { tokenChanged = listener }
-
-export function setToken(next: string | null) {
-  token = next
-  if (next) loginStorage.setItem('cm.token', next)
-  else loginStorage.removeItem('cm.token')
-  tokenChanged()
-}
-
 export function authHeader(): Record<string, string> {
+  const token = getToken()
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
-
-export const hasToken = () => token !== null
 
 // The free backend sleeps after 15 idle minutes and takes one to three minutes to wake (141 s and 174 s measured live). While it wakes, requests fail
 // (network error, or Render's own 502/503 page without CORS headers). We retry quietly for up to 200 seconds and tell
@@ -101,6 +88,7 @@ function explainForeignReply(status: number): ApiError {
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
+  const token = getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
 
@@ -112,7 +100,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   const body = (await res.json().catch(() => null)) as ApiEnvelope<T> | null
-  if (res.status === 401) setToken(null)
+  if (res.status === 401 && token) tokenRefused(token)
   if (!body) throw new ApiFailure(explainForeignReply(res.status))
   if (!body.success || body.error) throw new ApiFailure(body.error ?? { code: 'INTERNAL_ERROR', message: 'Request failed.' })
   return body.data as T

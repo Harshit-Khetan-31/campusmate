@@ -41,7 +41,7 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResult register(String name, String email, String password) {
+    public AuthResult register(String name, String email, String password, boolean remember) {
         String e = email.trim().toLowerCase(Locale.ROOT);
         if (e.endsWith("@demo.campusmate.local")) {
             throw new CampusMateException(ErrorCode.VALIDATION_FAILED, "Please use your own email address.");
@@ -50,11 +50,11 @@ public class AuthService {
             throw new CampusMateException(ErrorCode.EMAIL_TAKEN, "That email already has an account. Log in instead.");
         }
         User u = users.save(new User(name.trim(), e, encoder.encode(password)));
-        return new AuthResult(jwt.issue(u.getId()), userService.toDto(u));
+        return new AuthResult(jwt.issue(u.getId(), u.getTokenVersion(), remember), userService.toDto(u));
     }
 
     @Transactional(readOnly = true)
-    public AuthResult login(String email, String password) {
+    public AuthResult login(String email, String password, boolean remember) {
         User found = users.findByEmailIgnoreCase(email.trim()).orElse(null);
         // Always run one BCrypt check so unknown emails take as long as wrong passwords.
         boolean ok = encoder.matches(password, found == null ? dummyHash : found.getPasswordHash());
@@ -62,7 +62,7 @@ public class AuthService {
             throw new CampusMateException(ErrorCode.UNAUTHENTICATED, "Email or password is wrong.");
         }
         User u = found;
-        return new AuthResult(jwt.issue(u.getId()), userService.toDto(u));
+        return new AuthResult(jwt.issue(u.getId(), u.getTokenVersion(), remember), userService.toDto(u));
     }
 
     /** One click from the homepage: a fresh private account with the sample data, no sign-up needed. */
@@ -77,6 +77,19 @@ public class AuthService {
         User u = users.save(new User("Guest", "guest-" + suffix + "@demo.campusmate.local",
                 encoder.encode(HexFormat.of().formatHex(pw))));
         sample.loadInto(u.getId());
-        return new AuthResult(jwt.issue(u.getId()), userService.toDto(u));
+        // Never kept: guest accounts are deleted after 24 hours.
+        return new AuthResult(jwt.issue(u.getId(), u.getTokenVersion(), false), userService.toDto(u));
+    }
+
+    public String renew(JwtService.Login login) {
+        if (!login.remembered()) {
+            throw new CampusMateException(ErrorCode.FORBIDDEN, "This login is not kept on the device, so it is not renewed.");
+        }
+        return jwt.renew(login);
+    }
+
+    @Transactional
+    public void logoutAll(long userId) {
+        users.raiseTokenVersion(userId);
     }
 }

@@ -56,3 +56,4 @@ compute hours. Check Neon's usage page after the first week. Render Starter (pai
 
 Free-tier facts checked Dec 2026; recheck the Render/Neon/Vercel pages if something differs.
 - One official address only: `FRONTEND_ORIGIN` on Render and `MAIN_SITE` in `frontend/src/api/client.ts` must match. Change both when a domain is bought. Any other address of the site shows "This is not CampusMate's main address" at login.
+- Changing `JWT_SECRET` on Render signs every student out. "Sign out on all devices" in the app does it for one student.

@@ -72,7 +72,7 @@ class ApiFlowIT {
 
     /** Real accounts can't load sample data through the API any more, so tests put it in directly. */
     void loadSample(String bearer) {
-        sample.loadInto(jwt.userId(bearer.substring(7)).orElseThrow());
+        sample.loadInto(jwt.read(bearer.substring(7)).orElseThrow().userId());
     }
 
     JsonNode getJson(String path, String token) throws Exception {
@@ -221,6 +221,58 @@ class ApiFlowIT {
         assertThat(getJson("/attendance/summary", a).path("subjects").size()).isZero();
         assertThat(getJson("/me", a).path("hasData").asBoolean()).isFalse();
         assertThat(getJson("/attendance/summary", b).path("subjects").size()).isPositive();
+    }
+
+    // ---------------------------------------------------------------- stay signed in
+
+    String login(String email, String remember) throws Exception {
+        String body = "{\"email\":\"" + email + "\",\"password\":\"password123\"" + remember + "}";
+        JsonNode r = json.readTree(mvc.perform(post("/auth/login").header("Origin", frontendOrigin)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        return "Bearer " + r.path("data").path("token").asText();
+    }
+
+    com.campusmate.auth.JwtService.Login read(String bearer) {
+        return jwt.read(bearer.substring(7)).orElseThrow();
+    }
+
+    @Test
+    void signOutOnAllDevicesCancelsOnlyMyLogins() throws Exception {
+        String a = register(), b = register();
+        String email = getJson("/me", a).path("email").asText();
+        String phone = login(email, ",\"remember\":true"), lab = login(email, "");
+        assertThat(read(phone).remembered()).isTrue();
+        assertThat(read(lab).remembered()).isFalse(); // "remember" left out = not kept
+
+        assertThat(postJson("/auth/logout-all", phone, "", 200).path("data").path("signedOut").asBoolean()).isTrue();
+        for (String old : new String[]{a, phone, lab}) {
+            mvc.perform(get("/me").header("Authorization", old)).andExpect(status().isUnauthorized());
+            mvc.perform(post("/auth/renew").header("Authorization", old)).andExpect(status().isUnauthorized());
+        }
+        getJson("/me", b); // the other student stays signed in
+        String fresh = login(email, "");
+        // saving settings must not bring the old version back
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/me/settings")
+                .header("Authorization", fresh).contentType(MediaType.APPLICATION_JSON).content("{\"thresholdPercent\":80}"))
+                .andExpect(status().isOk());
+        getJson("/me", fresh);
+        mvc.perform(get("/me").header("Authorization", phone)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void onlyAKeptLoginCanBeRenewed() throws Exception {
+        String a = register();
+        String kept = login(getJson("/me", a).path("email").asText(), ",\"remember\":true");
+        String renewed = "Bearer " + postJson("/auth/renew", kept, "", 200).path("data").path("token").asText();
+        assertThat(read(renewed)).isEqualTo(read(kept));
+        getJson("/me", renewed);
+
+        postJson("/auth/renew", a, "", 403);
+        JsonNode guest = json.readTree(mvc.perform(post("/auth/demo").contentType(MediaType.APPLICATION_JSON).content("{\"remember\":true}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
+        postJson("/auth/renew", "Bearer " + guest.path("token").asText(), "", 403);
+        mvc.perform(post("/auth/renew")).andExpect(status().isUnauthorized());
     }
 
     // ---------------------------------------------------------------- GPA overview, semester import, marks needed
