@@ -103,4 +103,5 @@
 - `NumberCheck` stops any number, date or time Java did not return, also a number said about the wrong subject. Basic mode (no key, AI busy, daily limit) rewritten in Hinglish with typo tolerance.
 - Checked: `scripts/check.sh` passes (205 tests, 0 skipped, throwaway Postgres); chat screen driven at 1366 and 375 px; no wrong number seen in about 40 real-AI messages. Not checked: 150 messages on the real AI, a real phone.
 - Measured Groq limits on this key: 100 requests a day and 8,000 tokens a minute per model, shared by all students. A data question uses about 2 requests. Per-student limit: 20 AI messages a day (`CHAT_DAILY_PER_STUDENT`).
+- Frontend is live. **The backend on Render had not switched to 12b05ca / ac9e3b2 about 40 minutes after the push** (same commit builds and starts locally in Docker with 512 MB). Student to check Render: Events and Logs, then Manual Deploy > Deploy latest commit. After that ask the live Mate "whats up" and "whats my attendace in DST".
 - Next: U2 (add, edit, delete deadlines and exams), then the rest of U3.
