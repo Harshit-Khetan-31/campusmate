@@ -6,6 +6,7 @@ import { demoLogin, login, register } from '../../api/endpoints'
 import { useAuth } from '../../auth/useAuth'
 import { Btn } from '../../components/ui'
 import { LoginMate } from '../LoginMate'
+import { preloadAppScreens } from '../pageFiles'
 
 export default function LoginPage({ register: isRegister = false }: { register?: boolean }) {
   const { signIn } = useAuth()
@@ -14,6 +15,8 @@ export default function LoginPage({ register: isRegister = false }: { register?:
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   useEffect(wakeServer, [])
+  // Download the app screens while the student types, so the first screen after login appears at once.
+  useEffect(() => { void preloadAppScreens() }, [])
   const [focus, setFocus] = useState<'name' | 'email' | 'password' | null>(null)
   const [show, setShow] = useState(false)
   const [waking, setWaking] = useState(false)

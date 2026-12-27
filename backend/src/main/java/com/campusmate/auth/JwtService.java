@@ -40,7 +40,7 @@ public class JwtService {
     /** The user id inside a valid, unexpired token; empty for anything else. */
     public Optional<Long> userId(String token) {
         try {
-            String subject = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getSubject();
+            String subject = Jwts.parser().verifyWith(key).clock(() -> Date.from(clock.instant())).build().parseSignedClaims(token).getPayload().getSubject();
             return Optional.of(Long.parseLong(subject));
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();

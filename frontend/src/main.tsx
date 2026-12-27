@@ -5,15 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ChalkFilter } from './components/ChalkFilter'
 import { Loading } from './components/ui'
 import { WakeBanner } from './components/WakeBanner'
-import AppShell from './app/AppShell'
-import LoginPage from './app/pages/LoginPage'
-import TodayPage from './app/pages/TodayPage'
-import AttendancePage from './app/pages/AttendancePage'
-import PlannerPage from './app/pages/PlannerPage'
-import WorkPage from './app/pages/WorkPage'
-import DataPage from './app/pages/DataPage'
-import WelcomePage from './app/pages/WelcomePage'
-import ChatPage from './app/pages/ChatPage'
+import { PageErrorBoundary, reloadOnMissingPageFile } from './app/pageFiles'
 // Fonts are bundled with the site (no Google Fonts), so they load even on college/hostel networks that block them.
 import '@fontsource/cabin-sketch/latin-400.css'
 import '@fontsource/cabin-sketch/latin-700.css'
@@ -26,10 +18,22 @@ import '@fontsource/inter-tight/latin-600.css'
 import '@fontsource/inter-tight/latin-700.css'
 import './index.css'
 
+// Every page is its own chunk, so the first screen downloads only what it needs (the homepage never loads app code).
+const AppShell = lazy(() => import('./app/AppShell'))
+const LoginPage = lazy(() => import('./app/pages/LoginPage'))
+const TodayPage = lazy(() => import('./app/pages/TodayPage'))
+const AttendancePage = lazy(() => import('./app/pages/AttendancePage'))
+const PlannerPage = lazy(() => import('./app/pages/PlannerPage'))
+const WorkPage = lazy(() => import('./app/pages/WorkPage'))
+const DataPage = lazy(() => import('./app/pages/DataPage'))
+const WelcomePage = lazy(() => import('./app/pages/WelcomePage'))
+const ChatPage = lazy(() => import('./app/pages/ChatPage'))
 // The animated homepage is lazy-loaded so the app pages stay fast (CLAUDE.md rule 8).
 const Landing = lazy(() => import('./landing/Landing'))
 // The GPA chart library is large, so it loads only when that page opens.
 const GpaPage = lazy(() => import('./app/pages/GpaPage'))
+
+reloadOnMissingPageFile()
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } },
@@ -41,7 +45,8 @@ createRoot(document.getElementById('root')!).render(
       <ChalkFilter />
       <WakeBanner />
       <BrowserRouter>
-        <Suspense fallback={<Loading what="the homepage" />}>
+        <PageErrorBoundary>
+        <Suspense fallback={<Loading what="the page" />}>
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/login" element={<LoginPage />} />
@@ -59,6 +64,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
+        </PageErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { hasToken } from '../api/client'
 import { useAuth } from '../auth/useAuth'
@@ -67,7 +67,8 @@ export default function AppShell() {
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-40 md:px-10 md:pt-10 md:pb-28">
-        <Outlet />
+        {/* Own boundary: the menu stays on screen while a page file loads. */}
+        <Suspense fallback={<Loading what="the page" />}><Outlet /></Suspense>
       </main>
 
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t-[6px] border-wood bg-board-dark md:hidden">

@@ -24,6 +24,52 @@ Time boxes assume starting ~19:30. Tick `[x]` when `scripts/check.sh` passes for
 - [x] **T14 Files in any order** timetable-first creates the subjects; attendance rows are prefilled from them; attendance-first subjects are matched by code, name, initials or start of name; "Your subjects" rename panel; welcome flow asks for attendance after a timetable. *Built 2026-12-19 (resolver + end-to-end tests).*
 - [x] **T15 GPA page reachable with grades only (5 min)** `/app/gpa` is open before attendance exists, so a grade-card-only student is no longer sent to the welcome screen. *Fixed 2026-12-20 in AppShell.tsx, frontend build passes. Not pushed.*
 
+## Product plan: real students (approved 2026-12-22; one task at a time, check.sh + /checkpoint each)
+Order: P0 → P1.1-1.5 → P2.1, 2.5, 2.4, 2.3, 2.2, 2.7, 2.6, 2.8 → invite 5-10 friends → P3 → P4 → P5. Auth/DB/maths tasks: plan + "ok" first.
+### P0 Finish what's open
+- [x] **P0.1** GPA work (T10-T15) committed and pushed (178babd on origin/feature/demo-build).
+- [x] **P0.2** (done 2026-12-23, check.sh passes against Neon) Student puts the new Neon password in `secrets/.env` (unblocks ApiFlowIT and local cold-start timing).
+- [ ] **P0.3** Decide the main branch (repo has local `master`, remote only `feature/demo-build`), confirm Render/Vercel deploy from it, verify GPA-only fix live.
+### P1 Speed and "server not found"
+- [ ] **P1.1** Diagnose with 3-5 friends on different networks (screenshot errors, `nslookup` vercel.app / onrender.com).
+- [ ] **P1.2** UptimeRobot/cron-job.org ping `https://<vercel-site>/api/health` every 5 min (student); keep GitHub cron as backup.
+- [ ] **P1.3** Measure Java cold start in Docker (512 MB), then lazy init / CDS / TieredStopAtLevel=1; numbers in DECISIONS.md.
+- [x] **P1.4** (done 2026-12-27) Lazy-load all app pages, drop unused three/drei/R3F, preload Today, cache headers for hashed assets.
+- [ ] **P1.5** Skeleton cards + persisted last-known data ("last updated hh:mm") so returning students see numbers at once.
+- [ ] **P1.6** (only if P1.1 shows DNS trouble or at public launch) own domain + Cloudflare DNS.
+- [ ] **P1.7** (only if cold starts remain) Render Starter.
+### P2 Trust, privacy, accounts (before inviting strangers)
+- [ ] **P2.1** Stay signed in (localStorage + "keep me signed in", longer/rotating token, sign-out-this-device).
+- [ ] **P2.2** Continue with Google (`POST /auth/google`, ID token verified against Google JWKS).
+- [ ] **P2.3** Forgot password (hashed single-use token, 30 min, Brevo email, V3 migration).
+- [ ] **P2.4** Delete my account (`DELETE /me`, typed confirm).
+- [ ] **P2.5** /privacy and /terms pages + consent checkbox at sign-up.
+- [ ] **P2.6** Weekly backups + one tested restore (docs/DEPLOY.md).
+- [ ] **P2.7** Error tracking (Sentry free, PII scrubbed).
+- [ ] **P2.8** Red-team + security review on the live site; fill docs/RED-TEAM.md.
+### P3 Easy to use
+- [ ] **P3.1** 3-step onboarding with progress bar (rule → subjects → mark today), first number in < 2 min.
+- [ ] **P3.2** Edit/delete any imported row inline, with undo.
+- [ ] **P3.3** Manual "Add" form for every data type.
+- [ ] **P3.4** Empty states that teach (one sentence + one button).
+- [ ] **P3.5** Friendly error sentence + next action for every API error code; forms keep input.
+- [ ] **P3.6** Accessibility + responsive pass (360-1920 px), two-column Today on laptop.
+- [ ] **P3.7** One Settings page (rule, notifications, account, export my data, delete account).
+### P4 Reasons to come back
+- [ ] **P4.1** PWA (manifest, icons, offline app shell, install prompt).
+- [ ] **P4.2** Evening check-in reminder (web push / email) + streak computed in Java.
+- [ ] **P4.3** Mate morning brief card on Today; English/Hinglish toggle.
+- [ ] **P4.4** Insights: attendance trend, safest day off this month, CGPA card on Today (all numbers from Java).
+- [ ] **P4.5** .ics calendar feed for exams and deadlines.
+- [ ] **P4.6** Chalk micro-animations (reduced-motion safe, no emojis, no blue/purple).
+- [ ] **P4.7** Share card + OpenGraph tags.
+- [ ] **P4.8** "Something wrong?" feedback button + `feedback` table.
+### P5 Growth
+- [ ] **P5.1** Cookie-less analytics (visits → sign-up → first number → day-7 return).
+- [ ] **P5.2** Invite codes for staged rollout.
+- [ ] **P5.3** College rule presets (BMSCE first, once rules confirmed).
+- [ ] **P5.4** College admin upload (after talking to the college).
+
 ## ✂ Cut line (if it's past 04:30 and T4 isn't done)
 Drop in this order: GPA page → trend chart → Groq AI (keep rule-based chat) → 3D sections 3–5 (keep hero + features).
 Never drop: T1 tests, import, dashboard, ownership checks, deploy.

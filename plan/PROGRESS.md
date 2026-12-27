@@ -38,6 +38,18 @@
 ## Done 2026-12-20 (GPA page unreachable with grades only, not committed)
 - Bug: a student who imported only a grade card was sent from /app/gpa to /app/welcome, because `hasData` (UserService.toDto) counts only subjects, baselines and attendance records. Fix: `/app/gpa` added to `onboardingFree` in frontend/src/app/AppShell.tsx. Frontend build passes; not yet pushed, so the live site still has the bug. Workaround until deployed: add one subject's attendance.
 - Explained to the student: Today shows only attendance, timetable, deadlines and exams; CGPA/SGPA live on the GPA page. Idea not built: a CGPA card on Today.
+## 2026-12-23 session note
+- The student typed `/letter`, which is not an installed command, so nothing ran and no code was changed this session. Asked what they wanted (possibly a leave or condonation letter). No task ticked in plan/TASKS.md because none was finished.
+## Done 2026-12-23 (product plan P0-P5 approved; P0.2 + P1.4 done)
+- Plan: plan/TASKS.md section "Product plan: real students" (full text in the plan file; phases P0 setup, P1 speed, P2 trust/accounts, P3 ease of use, P4 retention, P5 growth).
+- New Neon password works: scripts/check.sh passes (all ApiFlowIT on Neon, frontend build ok).
+- Bug fixed: ApiFlowIT 401s because JwtService checked token expiry on the real clock while tests use a fixed 2026-12-19 clock. JwtService now uses the injected Clock (lesson added).
+- P1.4: all pages lazy in main.tsx, login page preloads AppShell + Today, removed unused three/@react-three/gsap, 1-year cache header for /assets in vercel.json. Main bundle ~94 KB gzip.
+- FINDING: live /api/health took 174 s (cold). Frontend waits only 90 s, so cold starts show as errors. GitHub keep-warm is not reliable.
+## Next (product plan)
+1. Student: add UptimeRobot monitor on https://<vercel-site>/api/health every 5 min (P1.2); ask friends for error screenshots (P1.1); decide main branch (P0.3).
+2. P1.3 (measure and cut Java cold start in Docker), P1.5 (skeletons + cached last data).
+
 ## Next
 1. Student reviews the uncommitted GPA work (T10-T12 + calibration + marks fix), then commit and push feature/demo-build. The new backend applies migration V2 on its first start on Render; do NOT apply V2 to Neon from a laptop before that (the old backend would refuse to start).
 2. Student drops data/my-grades.csv and data/my-marks.csv into Your data, then GPA page -> "Check against my past results" (expect all graded rows to match).
