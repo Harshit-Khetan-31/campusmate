@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getMarks, marksPlan } from '../../../api/endpoints'
 import type { MarksPlan, PlannedSubject } from '../../../api/types'
-import { Btn, ErrorBox, Label, Loading, MateSays, Panel } from '../../../components/ui'
+import { Btn, ErrorBox, Label, Skeleton, MateSays, Panel } from '../../../components/ui'
 import { field } from './DegreePlanner'
 import { f2 } from './Overview'
 
@@ -30,7 +30,7 @@ export function MarksPlanner() {
   })
   const sem = semester ?? marks.data?.latestSemester ?? null
 
-  if (marks.isLoading) return <Loading what="your marks" />
+  if (marks.isLoading) return <Skeleton what="your marks" cards={2} />
   if (marks.error) return <ErrorBox error={marks.error} retry={() => marks.refetch()} />
   const m = marks.data!
   if (m.semesters.length === 0) {

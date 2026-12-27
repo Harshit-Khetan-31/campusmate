@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { getGpa } from '../../api/endpoints'
-import { EmptyData, ErrorBox, Loading, Title } from '../../components/ui'
+import { EmptyData, ErrorBox, Skeleton, Title } from '../../components/ui'
 import { DegreePlanner } from './gpa/DegreePlanner'
 import { MarksPlanner } from './gpa/MarksPlanner'
 import { Overview } from './gpa/Overview'
@@ -11,8 +11,8 @@ export default function GpaPage() {
   const q = useQuery({ queryKey: ['gpa'], queryFn: getGpa })
   // Changing the grading scheme makes any shown marks plan out of date, so the planner starts fresh.
   const [schemeVersion, setSchemeVersion] = useState(0)
-  if (q.isLoading) return <Loading what="your grades" />
-  if (q.error) return <ErrorBox error={q.error} retry={() => q.refetch()} />
+  if (q.isLoading) return <Skeleton what="your grades" />
+  if (q.error && !q.data) return <ErrorBox error={q.error} retry={() => q.refetch()} />
   const g = q.data!
   const hasGrades = g.semesters.length > 0
 

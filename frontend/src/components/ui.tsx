@@ -76,6 +76,24 @@ export function Loading({ what = 'your board' }: { what?: string }) {
   )
 }
 
+/** Empty chalk cards in the shape of the page, so nothing jumps when the numbers arrive. */
+export function Skeleton({ what = 'your board', cards = 4 }: { what?: string; cards?: number }) {
+  return (
+    <div role="status">
+      <span className="sr-only">Loading {what}</span>
+      <div aria-hidden="true" className="grid animate-pulse gap-4 motion-reduce:animate-none md:grid-cols-2">
+        {Array.from({ length: cards }, (_, i) => (
+          <div key={i} className="chalk-panel p-5 md:p-6">
+            <div className="h-3 w-24 rounded-sm bg-chalk/15" />
+            <div className="mt-4 h-8 w-2/3 rounded-sm bg-chalk/15" />
+            <div className="mt-4 h-3 w-1/2 rounded-sm bg-chalk/10" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void }) {
   const msg = error instanceof Error ? error.message : 'Something went wrong.'
   return (

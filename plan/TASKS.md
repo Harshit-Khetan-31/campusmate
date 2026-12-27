@@ -35,7 +35,7 @@ Order: P0 → P1.1-1.5 → P2.1, 2.5, 2.4, 2.3, 2.2, 2.7, 2.6, 2.8 → invite 5-
 - [ ] **P1.2** UptimeRobot/cron-job.org ping `https://<vercel-site>/api/health` every 5 min (student); keep GitHub cron as backup.
 - [x] **P1.3** (done 2026-12-27: start-up CPU 44.9 s -> 16.3 s in Docker; live time still to be measured after deploy) Measure Java cold start in Docker (512 MB), then lazy init / CDS / TieredStopAtLevel=1; numbers in DECISIONS.md.
 - [x] **P1.4** (done 2026-12-27) Lazy-load all app pages, drop unused three/drei/R3F, preload Today, cache headers for hashed assets.
-- [ ] **P1.5** Skeleton cards + persisted last-known data ("last updated hh:mm") so returning students see numbers at once.
+- [x] **P1.5** (done 2026-12-27; pays off fully once P2.1 keeps students signed in) Skeleton cards + persisted last-known data ("last updated hh:mm") so returning students see numbers at once.
 - [ ] **P1.6** (only if P1.1 shows DNS trouble or at public launch) own domain + Cloudflare DNS.
 - [ ] **P1.7** (only if cold starts remain) Render Starter.
 ### P2 Trust, privacy, accounts (before inviting strangers)

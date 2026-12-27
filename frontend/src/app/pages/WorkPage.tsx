@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { getDeadlines, getExams, setDeadlineDone } from '../../api/endpoints'
-import { EmptyData, ErrorBox, Loading, Panel, Title, fmtDate, hhmm } from '../../components/ui'
+import { EmptyData, ErrorBox, Skeleton, Panel, Title, fmtDate, hhmm } from '../../components/ui'
 
 export default function WorkPage() {
   const [tab, setTab] = useState<'deadlines' | 'exams'>('deadlines')
@@ -22,8 +22,8 @@ function Deadlines() {
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['deadlines', 0], queryFn: () => getDeadlines(0) })
   const done = useMutation({ mutationFn: ({ id, d }: { id: number; d: boolean }) => setDeadlineDone(id, d), onSuccess: () => qc.invalidateQueries({ queryKey: ['deadlines'] }) })
-  if (q.isLoading) return <Loading what="deadlines" />
-  if (q.error) return <ErrorBox error={q.error} retry={() => q.refetch()} />
+  if (q.isLoading) return <Skeleton what="deadlines" cards={2} />
+  if (q.error && !q.data) return <ErrorBox error={q.error} retry={() => q.refetch()} />
   if (!q.data?.length) return <EmptyData what="deadlines" />
   return (
     <ul className="grid gap-3">
@@ -47,8 +47,8 @@ function Deadlines() {
 
 function Exams() {
   const q = useQuery({ queryKey: ['exams'], queryFn: getExams })
-  if (q.isLoading) return <Loading what="exams" />
-  if (q.error) return <ErrorBox error={q.error} retry={() => q.refetch()} />
+  if (q.isLoading) return <Skeleton what="exams" cards={2} />
+  if (q.error && !q.data) return <ErrorBox error={q.error} retry={() => q.refetch()} />
   if (!q.data?.length) return <EmptyData what="exams" />
   return (
     <div className="grid gap-4 md:grid-cols-2">

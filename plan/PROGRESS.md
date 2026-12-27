@@ -50,9 +50,12 @@
 - P1.4 extras: missing /assets files are a real 404 (were index.html, which the new one-year header would have cached), an open tab reloads once after a deploy, PageErrorBoundary instead of a white page, menu stays visible while a page loads.
 - P1.3: quick JVM compiler + class archive in backend/Dockerfile. Start-up CPU 44.9 s -> 16.3 s in Docker. Smoke test on a throwaway Postgres passed (demo, summary, timetable, GPA, chat, 401 without a token). Browser now waits 200 s for a sleeping server.
 - Finding: GitHub keep-warm really runs every 4-7 h, so UptimeRobot (P1.2) is still the real fix for sleeping.
+## Done 2026-12-27 later (P1.3 pushed as 333fe83; P1.5 committed)
+- P1.5: a reload shows the last numbers at once with a "Last updated ..." note, skeleton cards instead of loading text, a failed refresh keeps the numbers and offers "Try again". 20 checks passed in headless Chrome against the real backend image with a simulated sleeping / failing / expired server.
+- Limit: the login still ends when the tab closes, so this helps reloads only until P2.1 (stay signed in). P2.1 = change `loginStorage` in frontend/src/api/client.ts plus the token rules on the backend.
 ## Next (product plan)
 1. Student: add UptimeRobot monitor on https://<vercel-site>/api/health every 5 min (P1.2); ask friends for error screenshots (P1.1); decide main branch (P0.3).
-2. After the P1.3 image is deployed: measure the live cold start (before: 174 s and 141 s). Then P1.5 (skeletons + cached last data).
+2. After the P1.3 image is deployed: measure the live cold start (before: 174 s and 141 s). Then P2.1 (stay signed in): plan + "ok" first, it is an auth task.
 
 ## Next
 1. Student reviews the uncommitted GPA work (T10-T12 + calibration + marks fix), then commit and push feature/demo-build. The new backend applies migration V2 on its first start on Render; do NOT apply V2 to Neon from a laptop before that (the old backend would refuse to start).

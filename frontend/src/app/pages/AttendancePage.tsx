@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { getRecentCheckins, getSummary, setComponent, undoCheckin, whatIf } from '../../api/endpoints'
 import type { AttendanceSummary, SubjectAttendance } from '../../api/types'
-import { Btn, EmptyData, ErrorBox, Honesty, Label, Loading, Panel, StatusTag, Title, ZoneTag, fmtDate, fmtPct, hhmm, statusText, zoneRisk, zoneText } from '../../components/ui'
+import { Btn, EmptyData, ErrorBox, Honesty, Label, Skeleton, Panel, StatusTag, Title, ZoneTag, fmtDate, fmtPct, hhmm, statusText, zoneRisk, zoneText } from '../../components/ui'
 
 const risk = (s: SubjectAttendance) => (s.zone ? zoneRisk(s.zone) : s.status === 'DANGER' ? 0 : s.status === 'WARNING' ? 1 : s.status === 'SAFE' ? 2 : 3)
 const tone = (s: SubjectAttendance) => (s.zone ? zoneText(s.zone) : statusText(s.status))
@@ -10,8 +10,8 @@ const tone = (s: SubjectAttendance) => (s.zone ? zoneText(s.zone) : statusText(s
 export default function AttendancePage() {
   const q = useQuery({ queryKey: ['summary'], queryFn: getSummary })
   const [open, setOpen] = useState<string | null>(null)
-  if (q.isLoading) return <Loading what="your attendance" />
-  if (q.error) return <ErrorBox error={q.error} retry={() => q.refetch()} />
+  if (q.isLoading) return <Skeleton what="your attendance" />
+  if (q.error && !q.data) return <ErrorBox error={q.error} retry={() => q.refetch()} />
   const s = q.data!
   if (s.subjects.length === 0) return <EmptyData what="attendance" />
   const sorted = [...s.subjects].sort((a, b) => risk(a) - risk(b) || (a.percent ?? 0) - (b.percent ?? 0))

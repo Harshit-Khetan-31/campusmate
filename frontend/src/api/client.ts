@@ -19,12 +19,18 @@ export class ApiFailure extends Error {
   }
 }
 
-let token: string | null = sessionStorage.getItem('cm.token')
+/** Where the login lives. The saved answers in lastKnown.ts use the same place, so both end together. */
+export const loginStorage: Storage = sessionStorage
+let token: string | null = loginStorage.getItem('cm.token')
+
+let tokenChanged: () => void = () => undefined
+export function onTokenChange(listener: () => void) { tokenChanged = listener }
 
 export function setToken(next: string | null) {
   token = next
-  if (next) sessionStorage.setItem('cm.token', next)
-  else sessionStorage.removeItem('cm.token')
+  if (next) loginStorage.setItem('cm.token', next)
+  else loginStorage.removeItem('cm.token')
+  tokenChanged()
 }
 
 export function authHeader(): Record<string, string> {

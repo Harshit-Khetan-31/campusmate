@@ -2,21 +2,21 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { checkin, getBrief, getDeadlines, getExams, getPending, getSummary, getToday } from '../../api/endpoints'
 import type { CheckinStatus, PendingCheckin } from '../../api/types'
-import { Btn, ErrorBox, Honesty, Label, Loading, MateSays, Panel, StatusTag, fmtDate, fmtPct, hhmm, statusText } from '../../components/ui'
+import { Btn, ErrorBox, Honesty, Label, MateSays, Panel, Skeleton, StatusTag, fmtDate, fmtPct, hhmm, statusText } from '../../components/ui'
 
 /** Home: Mate's take, then classes to mark, next class, and three facts. Details stay folded. */
 export default function TodayPage() {
   // The two heavy reads go first on their own; the light ones follow. On the small free server, six at once all slow each other down.
   const brief = useQuery({ queryKey: ['brief'], queryFn: getBrief })
   const summary = useQuery({ queryKey: ['summary'], queryFn: getSummary })
-  const rest = summary.isSuccess
+  const rest = summary.isSuccess && summary.isFetched // a saved answer does not count: the server may still be waking
   const pending = useQuery({ queryKey: ['pending'], queryFn: getPending, enabled: rest })
   const today = useQuery({ queryKey: ['today'], queryFn: getToday, enabled: rest })
   const deadlines = useQuery({ queryKey: ['deadlines', 14], queryFn: () => getDeadlines(14), enabled: rest })
   const exams = useQuery({ queryKey: ['exams'], queryFn: getExams, enabled: rest })
 
-  if (brief.isLoading || summary.isLoading) return <Loading what="today" />
-  if (summary.error) return <ErrorBox error={summary.error} retry={() => summary.refetch()} />
+  if (summary.isLoading) return <Skeleton what="today" />
+  if (summary.error && !summary.data) return <ErrorBox error={summary.error} retry={() => summary.refetch()} />
 
   const next = today.data?.classes.find((c) => c.nowOrNext === 'NOW') ?? today.data?.classes.find((c) => c.nowOrNext === 'NEXT')
   const lowest = [...(summary.data?.subjects ?? [])].filter((s) => s.percent !== null).sort((a, b) => (a.percent ?? 0) - (b.percent ?? 0))[0]
@@ -25,6 +25,7 @@ export default function TodayPage() {
 
   return (
     <div className="grid gap-6">
+      {brief.isLoading && <MateSays><span className="animate-pulse text-chalk-dim motion-reduce:animate-none">Reading your board...</span></MateSays>}
       {brief.data && (
         <MateSays mood={brief.data.mood}>
           <span className="text-chalk-dim">{brief.data.greeting}</span> {brief.data.verdict}
@@ -36,7 +37,7 @@ export default function TodayPage() {
           <Panel>
             <Label>Check-in</Label>
             {pending.data ? <p className="mt-2 font-hand text-xl">All caught up. Every class so far is marked.</p>
-              : <p className="mt-2 animate-pulse font-hand text-xl text-chalk-dim">Checking your classes...</p>}
+              : <Waiting size="text-xl" text="Checking your classes..." failed={summary.isError} />}
           </Panel>
         )}
         <Panel>
@@ -51,7 +52,7 @@ export default function TodayPage() {
               })()}
             </>
           ) : today.data ? <p className="mt-2 font-hand text-xl">No more classes today.</p>
-            : <p className="mt-2 animate-pulse font-hand text-xl text-chalk-dim">Loading...</p>}
+            : <Waiting size="text-xl" text="Loading..." failed={summary.isError} />}
         </Panel>
       </div>
 
@@ -73,7 +74,7 @@ export default function TodayPage() {
               <p className="mt-1 text-chalk-dim">{nextDeadline.title} · {fmtDate(nextDeadline.due)}</p>
             </>
           ) : deadlines.data ? <p className="mt-2 font-hand text-lg">Nothing due in 2 weeks</p>
-            : <p className="mt-2 animate-pulse font-hand text-lg text-chalk-dim">Loading...</p>}
+            : <Waiting size="text-lg" text="Loading..." failed={summary.isError} />}
         </Link>
         <Link to="/app/work" className="chalk-panel block p-5 hover:border-chalk-yellow">
           <Label>Next exam</Label>
@@ -83,7 +84,7 @@ export default function TodayPage() {
               <p className="mt-1 text-chalk-dim">{nextExam.name} · {fmtDate(nextExam.date)}{nextExam.room ? ` · ${nextExam.room}` : ''}</p>
             </>
           ) : exams.data ? <p className="mt-2 font-hand text-lg">No exams added</p>
-            : <p className="mt-2 animate-pulse font-hand text-lg text-chalk-dim">Loading...</p>}
+            : <Waiting size="text-lg" text="Loading..." failed={summary.isError} />}
         </Link>
       </div>
 
@@ -103,6 +104,11 @@ export default function TodayPage() {
       <Honesty asOf={summary.data?.asOf} />
     </div>
   )
+}
+
+/** A card still waiting for its answer; it says so plainly when the server could not be reached. */
+function Waiting({ size, text, failed }: { size: 'text-lg' | 'text-xl'; text: string; failed: boolean }) {
+  return <p className={`mt-2 font-hand ${size} text-chalk-dim ${failed ? '' : 'animate-pulse motion-reduce:animate-none'}`}>{failed ? 'Not available right now' : text}</p>
 }
 
 function CheckinCard({ items }: { items: PendingCheckin[] }) {

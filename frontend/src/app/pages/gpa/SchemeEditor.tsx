@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { checkScheme, getScheme, resetScheme, saveScheme } from '../../../api/endpoints'
 import type { GradingScheme } from '../../../api/types'
-import { Btn, ErrorBox, Label, Loading, Panel } from '../../../components/ui'
+import { Btn, ErrorBox, Label, Skeleton, Panel } from '../../../components/ui'
 
 const POINTS: Record<string, number> = { O: 10, 'A+': 9, A: 8, 'B+': 7, B: 6, C: 5, P: 4 }
 const ROUNDING: [GradingScheme['rounding'], string][] = [
@@ -38,7 +38,7 @@ export function SchemeEditor({ onChanged }: { onChanged: () => void }) {
   const reset = useMutation({ mutationFn: resetScheme, onSuccess: done })
   const check = useMutation({ mutationFn: checkScheme })
 
-  if (q.isLoading || !draft) return <Loading what="your grading scheme" />
+  if (q.isLoading || !draft) return <Skeleton what="your grading scheme" cards={2} />
   if (q.error) return <ErrorBox error={q.error} retry={() => q.refetch()} />
   const set = (k: keyof Draft, v: string) => setDraft({ ...draft, [k]: v })
   const num = (k: 'cieMax' | 'seeRawMax' | 'seeScaledMax' | 'minCie' | 'minSeeRaw' | 'minTotal', label: string) => (

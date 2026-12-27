@@ -2,7 +2,8 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { hasToken } from '../api/client'
 import { useAuth } from '../auth/useAuth'
-import { ErrorBox, Loading, MateFace } from '../components/ui'
+import { StaleNote } from '../components/StaleNote'
+import { ErrorBox, MateFace, Skeleton } from '../components/ui'
 import ChatPanel from '../mate/ChatPanel'
 
 const NAV = [
@@ -26,8 +27,9 @@ export default function AppShell() {
   }, [location.pathname])
 
   if (!hasToken()) return <Navigate to="/login" replace />
-  if (loading) return <Loading what="your account" />
-  if (error || !user) return <div className="p-6"><ErrorBox error={error ?? new Error('Please log in again.')} retry={signOut} /></div>
+  if (loading) return <div className="mx-auto max-w-5xl p-6"><Skeleton what="your account" /></div>
+  // A failed refresh keeps the saved account on screen; an expired login is already handled by hasToken above.
+  if (!user) return <div className="p-6"><ErrorBox error={error ?? new Error('Please log in again.')} retry={signOut} /></div>
 
   const onboardingFree = ['/app/welcome', '/app/data', '/app/chat', '/app/gpa'].includes(location.pathname)
   if (!user.hasData && !onboardingFree) return <Navigate to="/app/welcome" replace />
@@ -68,7 +70,8 @@ export default function AppShell() {
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-40 md:px-10 md:pt-10 md:pb-28">
         {/* Own boundary: the menu stays on screen while a page file loads. */}
-        <Suspense fallback={<Loading what="the page" />}><Outlet /></Suspense>
+        <StaleNote />
+        <Suspense fallback={<Skeleton what="the page" />}><Outlet /></Suspense>
       </main>
 
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t-[6px] border-wood bg-board-dark md:hidden">
