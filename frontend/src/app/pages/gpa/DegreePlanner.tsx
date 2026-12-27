@@ -42,9 +42,9 @@ export function DegreePlanner({ g }: { g: Gpa }) {
                 : `Average ${f2(d.requiredSgpa)} SGPA over the ${d.semesters.length} semester${d.semesters.length === 1 ? '' : 's'} you have left gets you to ${d.targetCgpa}.`}
           </MateSays>
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="chalk-panel p-3"><Label>Best you can still reach</Label><div className="font-chalk text-3xl font-bold">{f2(d.maxCgpa)}</div><p className="text-sm text-chalk-dim">straight O's from here</p></div>
-            <div className="chalk-panel p-3"><Label>If you only just pass</Label><div className="font-chalk text-3xl font-bold">{f2(d.minPassCgpa)}</div><p className="text-sm text-chalk-dim">lowest passing grade everywhere</p></div>
-            <div className="chalk-panel p-3"><Label>All in sem {d.nextSem.sem}</Label><div className="font-chalk text-3xl font-bold">{f2(d.nextSem.requiredSgpa)}</div>
+            <div className="chalk-panel p-3"><Label>Best you can still reach</Label><div className="font-hand text-3xl font-bold">{f2(d.maxCgpa)}</div><p className="text-sm text-chalk-dim">straight O's from here</p></div>
+            <div className="chalk-panel p-3"><Label>If you only just pass</Label><div className="font-hand text-3xl font-bold">{f2(d.minPassCgpa)}</div><p className="text-sm text-chalk-dim">lowest passing grade everywhere</p></div>
+            <div className="chalk-panel p-3"><Label>All in sem {d.nextSem.sem}</Label><div className="font-hand text-3xl font-bold">{f2(d.nextSem.requiredSgpa)}</div>
               <p className={`text-sm ${d.nextSem.reachable ? 'text-chalk-dim' : 'text-chalk-red'}`}>{d.nextSem.reachable ? 'SGPA needed if you do it in one sem' : 'above 10, not possible in one sem'}</p></div>
           </div>
           <div>
@@ -52,7 +52,7 @@ export function DegreePlanner({ g }: { g: Gpa }) {
             <ul className="mt-2 flex flex-wrap gap-3">
               {d.semesters.map((s) => (
                 <li key={s.sem} className="chalk-panel min-w-36 p-3">
-                  <div className="font-chalk text-xl font-bold">Sem {s.sem}</div>
+                  <div className="font-hand text-xl font-bold">Sem {s.sem}</div>
                   <div className="font-hand">need {d.status === 'SECURED' ? 'any pass' : `${f2(s.requiredSgpa)} or more`}</div>
                   <div className="text-sm text-chalk-dim">{s.credits} credits, CGPA then {f2(s.projectedCgpa)}</div>
                 </li>

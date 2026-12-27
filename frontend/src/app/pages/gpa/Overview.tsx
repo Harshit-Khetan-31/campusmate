@@ -14,24 +14,24 @@ function Change({ value }: { value: number | null }) {
 
 function SemesterCard({ s, open }: { s: GpaSemester; open: boolean }) {
   return (
-    <details open={open} className="chalk-panel p-4">
-      <summary className="flex cursor-pointer flex-wrap items-baseline justify-between gap-2 font-hand text-xl">
-        <span className="font-chalk text-2xl font-bold">Sem {s.sem}</span>
-        <span className="text-chalk-dim">
-          {s.sgpa === null ? 'no graded courses' : <>SGPA <span className="text-chalk">{f2(s.sgpa)}</span> · CGPA after <span className="text-chalk">{f2(s.cgpaAfter)}</span></>}
+    <details open={open} className="ticket h-auto!">
+      <summary className="flex cursor-pointer flex-wrap items-baseline justify-between gap-2">
+        <span className="font-hand text-2xl font-bold">Sem {s.sem}</span>
+        <span className="text-ink-dim">
+          {s.sgpa === null ? 'no graded courses' : <>SGPA <span className="font-semibold text-ink">{f2(s.sgpa)}</span>, CGPA after <span className="font-semibold text-ink">{f2(s.cgpaAfter)}</span></>}
         </span>
       </summary>
       {s.subjects.length > 0 && (
         <table className="mt-3 w-full border-collapse text-left text-sm">
           <thead>
-            <tr className="font-hand text-chalk-dim">
+            <tr className="text-ink-dim">
               <th className="py-1 font-normal">Course</th><th className="py-1 font-normal">Credits</th>
               <th className="py-1 font-normal">Grade</th><th className="py-1 text-right font-normal">Points</th>
             </tr>
           </thead>
           <tbody>
             {s.subjects.map((x) => (
-              <tr key={x.code} className="border-t border-chalk/10">
+              <tr key={x.code} className="border-t border-ink/15">
                 <td className="py-1.5 pr-2">{x.code}</td><td className="py-1.5">{x.credits}</td>
                 <td className="py-1.5 font-semibold">{x.grade}</td><td className="py-1.5 text-right">{x.points}</td>
               </tr>
@@ -40,9 +40,9 @@ function SemesterCard({ s, open }: { s: GpaSemester; open: boolean }) {
         </table>
       )}
       {s.nonCredit.length > 0 && (
-        <div className="mt-3 border-t border-chalk/10 pt-2 text-sm text-chalk-dim">
-          <p className="font-hand">Pass/fail courses, not counted in GPA</p>
-          {s.nonCredit.map((x) => <p key={x.code}>{x.code}: <span className="text-chalk">{x.grade === 'PP' ? 'Passed (PP)' : x.grade === 'NP' ? 'Not passed (NP)' : x.grade}</span></p>)}
+        <div className="mt-3 border-t border-ink/15 pt-2 text-sm text-ink-dim">
+          <p>Pass/fail courses, not counted in GPA</p>
+          {s.nonCredit.map((x) => <p key={x.code}>{x.code}: <span className="font-semibold text-ink">{x.grade === 'PP' ? 'Passed (PP)' : x.grade === 'NP' ? 'Not passed (NP)' : x.grade}</span></p>)}
         </div>
       )}
     </details>
@@ -59,7 +59,7 @@ export function Overview({ g }: { g: Gpa }) {
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <Panel>
           <Label>CGPA</Label>
-          <div className="chalk-rough font-chalk text-7xl font-bold">{f2(g.cgpa)}</div>
+          <div className="font-hand text-7xl leading-tight font-bold">{f2(g.cgpa)}</div>
           <dl className="mt-3 grid gap-1 font-hand text-lg">
             <div>{g.totalCredits} credits so far</div>
             {g.best && <div>Best sem: Sem {g.best.sem} <span className="text-chalk-dim">(SGPA {f2(g.best.sgpa)})</span></div>}
@@ -89,7 +89,7 @@ export function Overview({ g }: { g: Gpa }) {
 
       <section>
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="font-chalk text-2xl font-bold">Semester by semester</h2>
+          <h2 className="font-hand text-2xl font-bold">Semester by semester</h2>
           <Link to="/app/data?photo=grades" className="font-ui font-semibold text-chalk-yellow underline underline-offset-4">
             Add semester {(last?.sem ?? 0) + 1} grade card
           </Link>

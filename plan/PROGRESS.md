@@ -75,6 +75,16 @@
 1. Student: add UptimeRobot monitor on https://campusmate-01na.onrender.com/api/health every 5 min (P1.2); ask friends for error screenshots (P1.1); decide main branch (P0.3).
 2. After the P1.3 image is deployed: measure the live cold start (before: 174 s and 141 s). Then P2.5 (privacy and terms pages + consent at sign-up).
 
+## Done 2026-12-28 (design previews, not committed)
+- Dev-only gallery at http://localhost:5173/preview: 4 Today layouts, 3 homepages (one real 3D, about 281 KB gzip), 3 loading screens, scripted Mate chat. Code in `frontend/src/preview/`; three + @react-three/fiber added. Checked in headless Chrome (375 / 768 / 1366 px; homepages and loading screens not at every size); no errors; production build has no preview code. Not checked: real phone, smoothness.
+- Next: student picks designs, then U5 (Mate). Student must put GROQ_API_KEY in secrets/.env and check the real daily limit.
+- Problem found: default model `llama-3.3-70b-versatile` was retired for free Groq accounts on 2026-08-16 (Groq deprecations page), so live Mate has probably been on the keyword fallback (live server not checked). Plan: `openai/gpt-oss-120b`, backup `openai/gpt-oss-20b`; remove any GROQ_MODEL setting on Render.
+## Done 2026-12-28 (new pages, chalkboard homepage, roll call loader; approved by the student and pushed to feature/demo-build)
+- Pages in the option B style: Today, Attendance (register), Planner (wall calendar), Work (tickets), GPA overview.
+- Homepage `frontend/src/landing/`: `dust.ts` (WebGL2 chalk engine, no 3D library), `scenes.ts` (drawings), `Landing.tsx`. Headline goes through three questions; story covers attendance, days off, CGPA, exam marks, deadlines, Mate. Its figures are the sample student's, copied from the backend's answers. About 3.5 KB compressed plus the shared engine.
+- Loading `components/RollCall.tsx`: full screen when a page file takes over 0.4 s, or when the server is asleep and the page has nothing to read; otherwise the small WakeBanner.
+- Checked: check.sh (179 tests, 0 skipped, throwaway Postgres); production build with the live security headers against the local backend, with a slow page file, a sleeping server, all pages at 1366 and 375 px, reduced motion. Not checked: a real phone.
+- Next: U5 Mate. Groq facts: gpt-oss supports `reasoning_effort` low/medium/high and `include_reasoning`, not `reasoning_format`; use `max_completion_tokens`; no parallel tool calls. Needs GROQ_API_KEY in secrets/.env.
 ## Next
 1. Student reviews the uncommitted GPA work (T10-T12 + calibration + marks fix), then commit and push feature/demo-build. The new backend applies migration V2 on its first start on Render; do NOT apply V2 to Neon from a laptop before that (the old backend would refuse to start).
 2. Student drops data/my-grades.csv and data/my-marks.csv into Your data, then GPA page -> "Check against my past results" (expect all graded rows to match).

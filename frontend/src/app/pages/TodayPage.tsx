@@ -1,28 +1,25 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AnimatePresence } from 'motion/react'
-import * as m from 'motion/react-m'
-import type { CSSProperties, ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { checkin, getBrief, getDeadlines, getExams, getPending, getRecentCheckins, getSummary, getToday, getWeek, undoCheckin } from '../../api/endpoints'
-import type { AttendanceSummary, CheckinStatus, ClassItem, PendingCheckin, SubjectAttendance, Today, Week } from '../../api/types'
-import { byRisk, shortAdvice, subjectTone } from '../../components/attendance'
+import { getDeadlines, getExams, getPending, getSummary, getToday, getWeek } from '../../api/endpoints'
+import type { AttendanceSummary, CheckinStatus, ClassItem, Mood, PendingCheckin, SubjectAttendance, Week } from '../../api/types'
+import { bunksLeft, byRisk, shortAdvice, subjectTone } from '../../components/attendance'
 import { Icon } from '../../components/icons'
+import type { IconName } from '../../components/icons'
 import { Arrive } from '../../components/motion'
-import { Ring } from '../../components/Ring'
-import { useToast } from '../../components/Toast'
-import { Btn, ErrorBox, Honesty, Label, MateSays, Skeleton, fmtDate, fmtPct, hhmm } from '../../components/ui'
+import { useCheckin } from '../../components/useCheckin'
+import { Btn, ErrorBox, Honesty, MateFace, Skeleton, fmtDate, fmtPct, hhmm } from '../../components/ui'
 
-/** Home: Mate's take, classes to mark, every subject at a glance, then the day on paper and the notes stuck next to it. */
+/** Home answers one thing first: which of today's classes must I go to? Then every subject, then what is due. */
 export default function TodayPage() {
-  // The two heavy reads go first on their own; the light ones follow. On the small free server, six at once all slow each other down.
-  const brief = useQuery({ queryKey: ['brief'], queryFn: getBrief })
+  // The heavy read goes first on its own; the light ones follow. On the small free server, many at once slow each other down.
   const summary = useQuery({ queryKey: ['summary'], queryFn: getSummary })
   const rest = summary.isSuccess && summary.isFetched // a saved answer does not count: the server may still be waking
   const pending = useQuery({ queryKey: ['pending'], queryFn: getPending, enabled: rest })
   const today = useQuery({ queryKey: ['today'], queryFn: getToday, enabled: rest })
   const deadlines = useQuery({ queryKey: ['deadlines', 14], queryFn: () => getDeadlines(14), enabled: rest })
   const exams = useQuery({ queryKey: ['exams'], queryFn: getExams, enabled: rest })
-  // Only when nothing is left today: then the paper shows the next day that has classes.
+  // Only when nothing is left today: then the next day that has classes is shown.
   const dayOver = !!today.data && today.data.classes.every((c) => c.nowOrNext === 'DONE')
   const week = useQuery({ queryKey: ['week'], queryFn: getWeek, enabled: dayOver })
 
@@ -30,42 +27,44 @@ export default function TodayPage() {
   if (summary.error && !summary.data) return <ErrorBox error={summary.error} retry={() => summary.refetch()} />
 
   const s = summary.data!
+  const find = (c: ClassItem) => s.subjects.find((x) => x.subjectCode === c.subjectCode)
+  const classes = today.data?.classes ?? []
+  const next = today.data && dayOver && week.data ? nextClassDay(week.data, today.data.date) : null
+  const older = pending.data?.filter((p) => p.date !== today.data?.date || !classes.some((c) => same(c, p))) ?? []
   const nextDeadline = deadlines.data?.find((d) => !d.done)
   const nextExam = exams.data?.[0]
   const waiting = summary.isError ? 'Not available right now' : 'Loading...'
+  const say = headline(today.data ? classes : undefined, find, next?.day)
 
   return (
-    <div className="grid gap-7">
-      {brief.isLoading && <MateSays><span className="animate-pulse text-chalk-dim motion-reduce:animate-none">Reading your board...</span></MateSays>}
-      {brief.data && (
-        <MateSays mood={brief.data.mood}>
-          <span className="text-chalk-dim">{brief.data.greeting}</span> {brief.data.verdict}
-        </MateSays>
-      )}
-
-      {pending.data && pending.data.length > 0 && <Checkin items={pending.data} subjects={s.subjects} />}
-      {s.subjects.length > 0 && <Arrive order={1}><SafetyBoard s={s} /></Arrive>}
-
-      <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Arrive order={2}>
-          <DayPaper today={today.data} week={dayOver ? week.data : undefined} subjects={s.subjects} waiting={waiting} />
-        </Arrive>
-        <div className="grid gap-8 pt-2 sm:grid-cols-2 lg:grid-cols-1">
-          <Arrive order={3}>
-            <Note label="Next deadline" color="var(--color-note)" tilt={-1.2}
-              big={nextDeadline ? (nextDeadline.daysLeft < 0 ? 'Overdue' : nextDeadline.daysLeft === 0 ? 'Today' : days(nextDeadline.daysLeft)) : undefined}>
-              {nextDeadline ? <>{nextDeadline.title}<br /><span className="text-ink-dim">due {fmtDate(nextDeadline.due)}</span></>
-                : deadlines.data ? 'Nothing due in the next 2 weeks.' : waiting}
-            </Note>
-          </Arrive>
-          <Arrive order={4}>
-            <Note label="Next exam" color="var(--color-note-red)" tilt={1}
-              big={nextExam ? (nextExam.daysLeft === 0 ? 'Today' : days(nextExam.daysLeft)) : undefined}>
-              {nextExam ? <>{nextExam.name}<br /><span className="text-ink-dim">{fmtDate(nextExam.date)}{nextExam.start ? `, ${hhmm(nextExam.start)}` : ''}{nextExam.room ? `, ${nextExam.room}` : ''}</span></>
-                : exams.data ? 'No exams added yet.' : waiting}
-            </Note>
-          </Arrive>
+    <div className="grid gap-8">
+      <header className="flex items-start gap-4">
+        <MateFace mood={say.mood} size={60} />
+        <div className="min-w-0">
+          <h1 className="font-hand text-4xl leading-tight font-bold text-balance md:text-5xl lg:text-6xl">{say.big}</h1>
+          <p className="mt-1 font-hand text-lg text-chalk-dim md:text-xl">{say.small || (today.data ? fmtDate(today.data.date) : waiting)}</p>
         </div>
+      </header>
+
+      {older.length > 0 && today.data && <OlderCheckin items={older} />}
+      {classes.length > 0 && <Classes label="Today's classes" classes={classes} find={find} pending={pending.data} date={today.data!.date} />}
+      {next && (
+        <section>
+          <h2 className="mb-3 font-hand text-2xl font-bold">Next: {nice(next.day)}</h2>
+          <Classes label={`${nice(next.day)}'s classes`} classes={next.classes} find={find} />
+        </section>
+      )}
+      {s.subjects.length > 0 && <Arrive order={4}><Subjects s={s} /></Arrive>}
+
+      <div className="grid gap-x-8 gap-y-2 border-t border-chalk/20 pt-3 sm:grid-cols-2">
+        <Line icon="work" tone="text-chalk-yellow">
+          {nextDeadline ? <><b>{nextDeadline.title}</b> <span className="text-chalk-dim">{nextDeadline.daysLeft < 0 ? 'is overdue' : nextDeadline.daysLeft === 0 ? 'is due today' : `due in ${days(nextDeadline.daysLeft)}`}, {fmtDate(nextDeadline.due)}</span></>
+            : deadlines.data ? 'Nothing due in the next 2 weeks.' : waiting}
+        </Line>
+        <Line icon="attendance" tone="text-chalk-red">
+          {nextExam ? <><b>{nextExam.name}</b> <span className="text-chalk-dim">{nextExam.daysLeft === 0 ? 'is today' : `in ${days(nextExam.daysLeft)}`}, {fmtDate(nextExam.date)}{nextExam.room ? `, ${nextExam.room}` : ''}</span></>
+            : exams.data ? 'No exams added yet.' : waiting}
+        </Line>
       </div>
       <Honesty asOf={s.asOf} />
     </div>
@@ -73,35 +72,103 @@ export default function TodayPage() {
 }
 
 const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`
+const same = (c: ClassItem, p: PendingCheckin) => c.subjectCode === p.subjectCode && hhmm(c.start) === hhmm(p.start)
+type Find = (c: ClassItem) => SubjectAttendance | undefined
+const mustGo = (x: SubjectAttendance | undefined) => !!x && x.status !== 'NO_CLASSES' && bunksLeft(x) === 0
+const names = (l: string[]) => (l.length > 2 ? `${l.slice(0, 2).join(', ')} aur ${l.length - 2} aur` : l.join(' aur '))
 
-/** Every subject as a ring, most urgent first. Answers "am I safe, and where can I skip?" in one look. */
-function SafetyBoard({ s }: { s: AttendanceSummary }) {
+/** Mate's one line for the day. It only repeats what Java said about each subject. */
+function headline(classes: ClassItem[] | undefined, find: Find, nextDay?: string): { big: ReactNode; small: string; mood: Mood } {
+  if (!classes) return { big: 'Ek second...', small: '', mood: 'neutral' }
+  const then = nextDay ? `Agli class ${nice(nextDay)} ko hai.` : ''
+  if (classes.length === 0) return { big: 'Aaj koi class nahi.', small: then, mood: 'chill' }
+  const left = classes.filter((c) => c.nowOrNext !== 'DONE')
+  if (left.length === 0) return { big: 'Aaj ki classes khatam.', small: then, mood: 'chill' }
+  const uniq = (f: (x: SubjectAttendance | undefined) => boolean) => [...new Set(left.filter((c) => f(find(c))).map((c) => c.subjectName))]
+  const must = uniq(mustGo), free = uniq((x) => !!x && bunksLeft(x) > 0)
+  if (must.length) return { big: <>Aaj <span className="text-chalk-yellow">{names(must)}</span> mat chhodna.</>, small: free.length ? `${names(free)} mein bunk ki jagah hai.` : '', mood: 'nudge' }
+  return free.length ? { big: 'Aaj thoda aaram hai.', small: `${names(free)} mein bunk ki jagah hai. Zaroorat ho tabhi use karna.`, mood: 'chill' } : { big: `Aaj ${left.length} class baaki hai.`, small: '', mood: 'neutral' }
+}
+
+/** One ticket per class: the finished one asks if you went, the others are stamped. */
+function Classes({ label, classes, find, pending, date }: { label: string; classes: ClassItem[]; find: Find; pending?: PendingCheckin[]; date?: string }) {
+  const { mark, busy, error } = useCheckin()
   return (
-    <section className="board-frame p-4 md:p-6" aria-label="Attendance by subject">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h2 className="font-hand text-2xl font-bold">Where you stand</h2>
-        <p className="text-chalk-dim">Overall <span className="font-semibold text-chalk">{fmtPct(s.overall.percent)}</span> · {s.overall.attended} of {s.overall.total} classes</p>
-      </div>
-      <ul className="mt-4 grid gap-x-3 gap-y-3 sm:grid-cols-3 sm:gap-y-6 xl:grid-cols-5">
+    <section aria-label={label}>
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {classes.map((c, i) => {
+          const x = find(c), done = !!date && c.nowOrNext === 'DONE', now = !!date && c.nowOrNext === 'NOW'
+          const ask = done ? pending?.find((p) => p.date === date && same(c, p)) : undefined
+          return (
+            <li key={c.start + c.subjectCode} aria-current={now ? 'time' : undefined}>
+              <Arrive order={i} className="h-full">
+                <div className={`ticket ${now ? 'ticket-now' : done ? 'ticket-done' : ''}`}>
+                  <p className="flex items-baseline justify-between gap-3"><b className="font-hand text-3xl tabular-nums">{hhmm(c.start)}</b>
+                    <span className="text-sm text-ink-dim">{now ? 'happening now' : done ? 'finished' : date && c.nowOrNext === 'NEXT' ? 'next' : ''}</span></p>
+                  <h3 className="text-xl leading-snug font-semibold">{c.subjectName}</h3>
+                  <p className="text-sm text-ink-dim">till {hhmm(c.end)}{c.room ? `, ${c.room}` : ''}{c.kind === 'LECTURE' ? '' : `, ${c.kind.toLowerCase()}`}</p>
+                  <div className="mt-auto pt-4">
+                    {ask ? <Marks onMark={(st) => mark(ask, st)} busy={busy} />
+                      : done ? <p className="flex items-center gap-2 text-ink-dim">{pending && <><Icon name="check" size={18} />Done</>}</p>
+                      : x && x.status !== 'NO_CLASSES' && <p className="flex min-h-11 items-center justify-between gap-3">
+                        <span className={`stamp ${mustGo(x) ? 'text-ink-red' : 'text-ink-green'}`}>{mustGo(x) ? 'Must go' : 'Can bunk'}</span>
+                        <span className="text-right text-sm text-ink-dim">{mustGo(x) ? shortAdvice(x) : `${bunksLeft(x)} left`}</span></p>}
+                  </div>
+                </div>
+              </Arrive>
+            </li>
+          )
+        })}
+      </ul>
+      {error && <p className="mt-2 text-chalk-red" role="alert">{error.message}</p>}
+    </section>
+  )
+}
+
+function Marks({ onMark, busy, chalk = false }: { onMark: (s: CheckinStatus) => void; busy: boolean; chalk?: boolean }) {
+  return (
+    <div role="group" aria-label="Did you go?" className="flex flex-wrap items-center gap-2">
+      {!chalk && <span className="w-full font-hand text-lg leading-tight">Did you go?</span>}
+      <Btn variant={chalk ? 'main' : 'ink-main'} className="px-3!" disabled={busy} onClick={() => onMark('WENT')}>Went</Btn>
+      <Btn variant={chalk ? 'ghost' : 'ink'} className="px-3!" disabled={busy} onClick={() => onMark('BUNKED')}>Bunked</Btn>
+      <Btn variant={chalk ? 'ghost' : 'ink'} className="px-3!" disabled={busy} onClick={() => onMark('CANCELLED')}>Cancelled</Btn>
+    </div>
+  )
+}
+
+/** Classes from earlier days that were never marked, one at a time. */
+function OlderCheckin({ items }: { items: PendingCheckin[] }) {
+  const { mark, busy, error } = useCheckin()
+  const c = items[0]
+  return (
+    <section className="chalk-panel flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 md:px-5" aria-label="Earlier classes to mark">
+      <p><b>{c.subjectName}</b>, {fmtDate(c.date)} at {hhmm(c.start)}. Did you go?{items.length > 1 && <span className="block text-sm text-chalk-dim">{items.length} earlier classes to mark</span>}</p>
+      <Marks chalk busy={busy} onMark={(st) => mark(c, st)} />
+      {error && <p className="w-full text-sm text-chalk-red" role="alert">{error.message}</p>}
+    </section>
+  )
+}
+
+function Subjects({ s }: { s: AttendanceSummary }) {
+  return (
+    <section aria-label="Your subjects">
+      <h2 className="flex justify-between gap-4 border-b border-chalk/20 pb-2 text-chalk-dim"><span>All subjects, {s.thresholdPercent}% rule</span><span>Overall <b className="text-chalk">{fmtPct(s.overall.percent)}</b></span></h2>
+      <ul className="grid gap-x-6 lg:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]">
         {[...s.subjects].sort(byRisk).map((x) => (
-          <li key={x.subjectCode}>
-            <Link to="/app/attendance" className="flex h-full items-center gap-4 rounded-sm p-1 transition hover:bg-chalk/5 sm:flex-col sm:gap-2 sm:text-center">
-              <Ring percent={x.percent} marks={[s.thresholdPercent, s.clearPercent]} className={`size-20 sm:size-26 ${subjectTone(x)}`}>
-                <span className="font-ui text-base font-bold sm:text-lg">{x.percent === null ? '-' : fmtPct(x.percent)}</span>
-              </Ring>
-              <span className="min-w-0">
-                <span className="block leading-tight font-semibold">{x.subjectName}</span>
-                <span className={`mt-1 block font-hand text-lg leading-tight ${subjectTone(x)}`}>{shortAdvice(x)}</span>
-              </span>
+          <li key={x.subjectCode} className="border-b border-chalk/20 lg:border-0">
+            <Link to="/app/attendance" className="flex min-h-12 items-baseline justify-between gap-3 py-2.5 transition hover:text-chalk-yellow lg:block">
+              <span className="block leading-tight text-chalk-dim">{x.subjectName}</span>
+              <span className="shrink-0 text-right lg:text-left"><b className={`text-xl lg:block lg:text-3xl ${subjectTone(x)}`}>{fmtPct(x.percent)}</b> <span className="font-hand text-lg leading-tight">{shortAdvice(x)}</span></span>
             </Link>
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-sm text-chalk-dim">
-        The small mark on each ring is your {s.thresholdPercent}% rule{s.clearPercent ? `; the second one is the ${s.clearPercent}% clear line` : ''}.
-      </p>
     </section>
   )
+}
+
+function Line({ icon, tone, children }: { icon: IconName; tone: string; children: ReactNode }) {
+  return <Link to="/app/work" className="flex min-h-11 items-center gap-3 transition hover:text-chalk-yellow"><Icon name={icon} className={tone} /><span>{children}</span></Link>
 }
 
 const WEEK = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']
@@ -116,104 +183,4 @@ function nextClassDay(week: Week, date: string): { day: string; classes: ClassIt
     if (classes?.length) return { day, classes }
   }
   return null
-}
-
-/** The day's classes on ruled paper: finished ones ticked, the current one marked. */
-function DayPaper({ today, week, subjects, waiting }: { today?: Today; week?: Week; subjects: SubjectAttendance[]; waiting: string }) {
-  const next = today && week ? nextClassDay(week, today.date) : null
-  return (
-    <section className="paper py-5 pr-4 pl-14" aria-label="Classes">
-      <h2 className="font-hand text-2xl font-bold">{today ? fmtDate(today.date) : 'Today'}</h2>
-      {!today && <p className="mt-2 text-ink-dim">{waiting}</p>}
-      {today && today.classes.length === 0 && <p className="mt-1 font-hand text-lg">No classes today.</p>}
-      {today && today.classes.length > 0 && <ClassList classes={today.classes} subjects={subjects} live />}
-      {today && today.classes.length > 0 && today.classes.every((c) => c.nowOrNext === 'DONE') && <p className="mt-2 font-hand text-lg">That's it for today.</p>}
-      {next && (
-        <>
-          <h3 className="mt-5 font-hand text-xl font-bold">Next on your timetable: {nice(next.day)}</h3>
-          <ClassList classes={next.classes} subjects={subjects} />
-        </>
-      )}
-    </section>
-  )
-}
-
-function ClassList({ classes, subjects, live = false }: { classes: ClassItem[]; subjects: SubjectAttendance[]; live?: boolean }) {
-  return (
-    <ol className="mt-2 grid">
-      {classes.map((c) => {
-        const s = subjects.find((x) => x.subjectCode === c.subjectCode)
-        const done = live && c.nowOrNext === 'DONE'
-        const now = live && c.nowOrNext === 'NOW'
-        return (
-          <li key={c.start + c.subjectCode} aria-current={now ? 'time' : undefined}
-            className={`relative flex items-start gap-4 rounded-sm py-2 ${now ? 'bg-note/60 px-3' : ''} ${done ? 'text-ink-dim' : ''}`}>
-            {done && <span className="absolute top-2.5 -left-10 text-ink-green"><Icon name="check" /></span>}
-            {now && <span className="absolute top-2.5 -left-[3.1rem] font-hand font-bold text-ink-red">now</span>}
-            <span className="w-12 shrink-0 pt-0.5 font-semibold tabular-nums">{hhmm(c.start)}</span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-lg leading-snug font-semibold">{c.subjectName}{live && c.nowOrNext === 'NEXT' && <span className="ml-2 font-hand font-normal text-ink-amber">next up</span>}</span>
-              <span className="text-sm text-ink-dim">till {hhmm(c.end)}{c.room ? ` · ${c.room}` : ''}{c.kind === 'LECTURE' ? '' : ` · ${c.kind.toLowerCase()}`}</span>
-              {s && !done && <span className="block font-hand leading-tight sm:absolute sm:top-2.5 sm:right-3">{shortAdvice(s)}</span>}
-            </span>
-                      </li>
-        )
-      })}
-    </ol>
-  )
-}
-
-/** A sticky note that opens the Work page. */
-function Note({ label, big, color, tilt, children }: { label: string; big?: string; color: string; tilt: number; children: ReactNode }) {
-  return (
-    <Link to="/app/work" className="note p-5 pt-6" style={{ '--note': color, transform: `rotate(${tilt}deg)` } as CSSProperties}>
-      <span className="font-hand">{label}</span>
-      {big && <span className="block font-hand text-4xl leading-tight font-bold">{big}</span>}
-      <span className="mt-1 block leading-snug">{children}</span>
-    </Link>
-  )
-}
-
-const said: Record<CheckinStatus, string> = { WENT: 'went', BUNKED: 'bunked', CANCELLED: 'cancelled' }
-
-/** One unmarked class at a time. The next one slides in; a wrong tap can be undone from the message at the bottom. */
-function Checkin({ items, subjects }: { items: PendingCheckin[]; subjects: SubjectAttendance[] }) {
-  const qc = useQueryClient()
-  const toast = useToast()
-  const first = items[0]
-  const undo = useMutation({
-    mutationFn: async (c: PendingCheckin) => {
-      const mark = (await getRecentCheckins()).find((r) => r.date === c.date && r.subjectCode === c.subjectCode && hhmm(r.start) === hhmm(c.start))
-      if (!mark) throw new Error('Could not find that check-in. Look under recent check-ins on Attendance.')
-      return undoCheckin(mark.id)
-    },
-    onSuccess: () => { void qc.invalidateQueries(); toast('Undone. The class is back on your list.') },
-    onError: (e) => toast(e.message),
-  })
-  const mark = useMutation({
-    mutationFn: ({ c, status }: { c: PendingCheckin; status: CheckinStatus }) => checkin([{ date: c.date, start: c.start, subjectCode: c.subjectCode, status }]),
-    onSuccess: (_r, { c, status }) => {
-      toast(`${c.subjectName}: ${said[status]}.`, () => undo.mutate(c))
-      return qc.invalidateQueries() // the buttons stay off until the next class is on screen, so a fast second tap can't mark it by accident
-    },
-  })
-  const busy = mark.isPending || undo.isPending
-  const s = subjects.find((x) => x.subjectCode === first.subjectCode)
-  return (
-    <section className="chalk-panel overflow-hidden border-chalk-yellow/70 p-5 md:p-6" aria-label="Check-in">
-      <Label>Did you go? {items.length === 1 ? 'Last one to mark' : `${items.length} classes to mark`}</Label>
-      <AnimatePresence mode="popLayout" initial={false}>
-        <m.div key={first.date + first.start + first.subjectCode} initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 }} transition={{ duration: 0.22 }}>
-          <div className="mt-1 font-hand text-3xl font-bold">{first.subjectName}</div>
-          <p className="text-chalk-dim">{fmtDate(first.date)}, {hhmm(first.start)} to {hhmm(first.end)}{s && s.percent !== null ? ` · now at ${fmtPct(s.percent)}` : ''}</p>
-        </m.div>
-      </AnimatePresence>
-      <div className="mt-4 grid grid-cols-3 gap-2 sm:flex">
-        <Btn variant="main" className="sm:min-w-28" disabled={busy} onClick={() => mark.mutate({ c: first, status: 'WENT' })}>Went</Btn>
-        <Btn className="sm:min-w-28" disabled={busy} onClick={() => mark.mutate({ c: first, status: 'BUNKED' })}>Bunked</Btn>
-        <Btn className="px-2 sm:min-w-28" disabled={busy} onClick={() => mark.mutate({ c: first, status: 'CANCELLED' })}>Cancelled</Btn>
-      </div>
-      {mark.error && <p className="mt-2 text-sm text-chalk-red" role="alert">{mark.error.message}</p>}
-    </section>
-  )
 }

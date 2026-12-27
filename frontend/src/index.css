@@ -96,3 +96,30 @@ a.note:hover { transform: rotate(0deg) translateY(-4px); box-shadow: 0 16px 26px
 .mate-eyes { animation: blink 5.5s infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
 @media (prefers-reduced-motion: reduce) { .mate-eyes { animation: none; } }
+
+/* ---- Register: one row per subject, with the rule as one line through all of them. Bars show Java's percent as it is. ---- */
+.register { color: var(--color-ink); background: var(--color-paper); border-radius: 3px; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); overflow: hidden; }
+.reg-row { display: grid; width: 100%; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) minmax(8rem, 11rem); align-items: center; gap: 0 1.25rem; padding: 0 1.5rem; }
+.reg-line { min-height: 64px; border-bottom: 1px solid rgba(38, 51, 44, 0.15); }
+button.reg-line { cursor: pointer; }
+button.reg-line:hover { background: rgba(243, 210, 100, 0.22); }
+.reg-track { position: relative; display: block; align-self: stretch; min-height: 46px; }
+.reg-track > b { position: absolute; left: 0; top: 4px; font-size: 0.8rem; }
+.reg-bar { position: absolute; left: 0; top: 50%; height: 14px; translate: 0 -30%; border-radius: 2px 5px 4px 2px; transform-origin: 0 50%; animation: reg-grow 0.6s ease-out backwards;
+  background: repeating-linear-gradient(115deg, currentColor 0 3px, transparent 3px 5px), color-mix(in srgb, currentColor 45%, transparent); }
+.reg-rule { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--color-ink-red); opacity: 0.75; }
+.reg-rule-clear { background: var(--color-ink-green); }
+@keyframes reg-grow { from { transform: scaleX(0); } }
+@media (max-width: 1023px) {
+  .reg-row { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 16px 4px; gap: 0 12px; }
+  .reg-row > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .reg-bar { top: 66%; }
+  .reg-rule { top: 24px; }
+  .reg-head > :first-child, .reg-head > :last-child { display: none; }
+}
+/* ---- Tickets: one class, one deadline or one exam. A stamp says what to do. ---- */
+.ticket { display: flex; flex-direction: column; height: 100%; padding: 16px 20px 18px; color: var(--color-ink); background: var(--color-paper); border-radius: 3px; border-top: 10px solid #cdbf9f; box-shadow: 0 10px 22px rgba(0, 0, 0, 0.35); }
+.ticket-now { background: var(--color-note); border-top-color: #b8452f; }
+.ticket-done { background: #d9d1bb; }
+.stamp { display: inline-block; padding: 2px 12px; border: 3px solid currentColor; border-radius: 4px; font: 700 1.35rem var(--font-hand); rotate: -4deg; white-space: nowrap; }
+.hall-ticket { border-top: 0; border-left: 10px dotted var(--color-board); }

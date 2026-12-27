@@ -14,7 +14,7 @@ function ExamCell({ s, seeMax }: { s: PlannedSubject; seeMax: number }) {
     case 'CANNOT_PASS': return <span className="text-chalk-red">Internals below the minimum: not allowed to write the exam</span>
     case 'NOT_REACHABLE': return <span className="text-chalk-red">Out of reach</span>
     case 'ALREADY_SAFE': return <span className="text-chalk-green">Already safe (0 / {seeMax})</span>
-    default: return <span className="font-chalk text-2xl font-bold">{s.seeNeeded}<span className="font-hand text-base text-chalk-dim"> / {seeMax}</span></span>
+    default: return <span className="font-hand text-2xl font-bold">{s.seeNeeded}<span className="font-hand text-base text-chalk-dim"> / {seeMax}</span></span>
   }
 }
 

@@ -1,0 +1,9 @@
+/* The loading screen: a roll call in chalk. */
+.rc { position: fixed; inset: 0; z-index: 60; overflow: hidden; --out: 0; }
+.rc-out { pointer-events: none; }
+.rc:has(b) { background: #1f3a2e; }
+.rc canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rc canvas:first-child { opacity: calc(1 - var(--out) * var(--out)); }
+.rc p, .rc b { position: absolute; left: 24px; right: 24px; margin: 0; text-align: center; opacity: calc(1 - var(--out) * 3); }
+.rc p { bottom: 14vh; font-size: 19px; line-height: 1.5; color: #d9d4c2; } .rc b { top: 42%; font: 700 clamp(40px, 8vw, 96px)/1 var(--font-hand); }
+

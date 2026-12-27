@@ -40,16 +40,16 @@ export default function DataPage() {
         </div>
       </Panel>
       <div>
-        <h2 className="mb-3 font-chalk text-2xl font-bold">Snap a photo</h2>
+        <h2 className="mb-3 font-hand text-2xl font-bold">Snap a photo</h2>
         <PhotoImport onDone={refreshed} initialType={params.get('photo') ?? undefined} />
       </div>
       <div>
-        <h2 className="mb-3 font-chalk text-2xl font-bold">Drop files</h2>
+        <h2 className="mb-3 font-hand text-2xl font-bold">Drop files</h2>
         <DropImport onDone={refreshed} />
         <div className="mt-2"><TemplateLinks /></div>
       </div>
       <div>
-        <h2 className="mb-3 font-chalk text-2xl font-bold">Attendance: quick add or update totals</h2>
+        <h2 className="mb-3 font-hand text-2xl font-bold">Attendance: quick add or update totals</h2>
         <QuickAdd onDone={refreshed} />
       </div>
       <SubjectsPanel />

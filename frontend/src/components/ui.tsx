@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { useNothingToShow } from './RollCall'
 import type { Mood, Status, Zone } from '../api/types'
 
 // Chalkboard building blocks. Status is always shown as a WORD next to its colour.
@@ -11,8 +12,8 @@ export function Panel({ children, className = '' }: { children: ReactNode; class
 export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
   return (
     <header className="mb-6">
-      <h1 className="chalk-rough font-chalk text-4xl font-bold leading-tight md:text-5xl">{children}</h1>
-      {sub && <p className="mt-2 font-hand text-lg text-chalk-dim">{sub}</p>}
+      <h1 className="font-hand text-4xl leading-tight font-bold md:text-5xl">{children}</h1>
+      {sub && <p className="mt-1 max-w-3xl text-chalk-dim">{sub}</p>}
     </header>
   )
 }
@@ -54,11 +55,13 @@ export function ZoneTag({ zone }: { zone: Zone }) {
   return <span className={`inline-block rounded-sm border px-2 py-0.5 font-hand text-sm ${zoneStyle[zone]}`}>{zoneWord[zone]}</span>
 }
 
-export function Btn({ variant = 'ghost', className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'main' | 'ghost' | 'quiet' }) {
+export function Btn({ variant = 'ghost', className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'main' | 'ghost' | 'quiet' | 'ink' | 'ink-main' }) {
   const v = {
     main: 'bg-chalk-yellow text-board-dark border-chalk-yellow hover:brightness-105',
     ghost: 'border-chalk/60 text-chalk hover:border-chalk-yellow hover:text-chalk-yellow',
     quiet: 'border-transparent text-chalk-dim hover:text-chalk',
+    ink: 'border-ink/45 text-ink hover:border-ink',
+    'ink-main': 'border-ink bg-ink text-paper hover:brightness-125',
   }[variant]
   return (
     <button
@@ -68,16 +71,9 @@ export function Btn({ variant = 'ghost', className = '', ...p }: ButtonHTMLAttri
   )
 }
 
-export function Loading({ what = 'your board' }: { what?: string }) {
-  return (
-    <p className="animate-pulse py-10 text-center font-hand text-lg text-chalk-dim" role="status">
-      Writing {what} on the board...
-    </p>
-  )
-}
-
 /** Empty chalk cards in the shape of the page, so nothing jumps when the numbers arrive. */
 export function Skeleton({ what = 'your board', cards = 4 }: { what?: string; cards?: number }) {
+  useNothingToShow()
   return (
     <div role="status">
       <span className="sr-only">Loading {what}</span>

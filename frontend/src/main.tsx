@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { keepLastKnown } from './api/lastKnown'
 import { ChalkFilter } from './components/ChalkFilter'
-import { Loading } from './components/ui'
+import { PageLoading } from './components/RollCall'
 import { WakeBanner } from './components/WakeBanner'
 import { PageErrorBoundary, reloadOnMissingPageFile } from './app/pageFiles'
 // Fonts are bundled with the site (no Google Fonts), so they load even on college/hostel networks that block them.
@@ -48,7 +48,7 @@ createRoot(document.getElementById('root')!).render(
       <WakeBanner />
       <BrowserRouter>
         <PageErrorBoundary>
-        <Suspense fallback={<Loading what="the page" />}>
+        <Suspense fallback={<PageLoading />}>
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/login" element={<LoginPage />} />

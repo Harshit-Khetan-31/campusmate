@@ -9,7 +9,7 @@ export function RuleSettings({ rule, clear, onChange }: { rule: number; clear: n
     <div>
       <div className="flex flex-wrap items-center gap-4">
         <input aria-label="Attendance rule percent" type="range" min={50} max={100} value={rule} onChange={(e) => setRule(Number(e.target.value))} className="h-2 w-60 max-w-full accent-[#F1C84B]" />
-        <span className="font-chalk text-3xl font-bold">{rule}%</span>
+        <span className="font-hand text-3xl font-bold">{rule}%</span>
       </div>
       <label className="mt-4 flex min-h-11 items-center gap-3 font-hand text-lg">
         <input type="checkbox" className="h-5 w-5 accent-[#F1C84B]" checked={clear !== null}

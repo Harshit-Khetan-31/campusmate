@@ -1,19 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
 import { getDeadlines, getExams, setDeadlineDone } from '../../api/endpoints'
-import { EmptyData, ErrorBox, Skeleton, Panel, Title, fmtDate, hhmm } from '../../components/ui'
+import type { Deadline } from '../../api/types'
+import { Arrive } from '../../components/motion'
+import { EmptyData, ErrorBox, Skeleton, Title, fmtDate, hhmm } from '../../components/ui'
 
 export default function WorkPage() {
-  const [tab, setTab] = useState<'deadlines' | 'exams'>('deadlines')
-  const tabCls = (t: string) => `min-h-11 px-4 font-hand text-xl ${tab === t ? 'border-b-2 border-chalk-yellow text-chalk-yellow' : 'text-chalk-dim'}`
   return (
-    <div className="grid gap-6">
-      <Title sub="What's due and what's coming.">Work</Title>
-      <div role="tablist" className="flex gap-2 border-b chalk-line">
-        <button role="tab" aria-selected={tab === 'deadlines'} className={tabCls('deadlines')} onClick={() => setTab('deadlines')}>Deadlines</button>
-        <button role="tab" aria-selected={tab === 'exams'} className={tabCls('exams')} onClick={() => setTab('exams')}>Exams</button>
-      </div>
-      {tab === 'deadlines' ? <Deadlines /> : <Exams />}
+    <div className="grid gap-10">
+      <div><Title sub="Tick it off when it's done.">Work</Title><Deadlines /></div>
+      <section><h2 className="mb-4 font-hand text-3xl font-bold">Exams</h2><Exams /></section>
     </div>
   )
 }
@@ -25,23 +20,33 @@ function Deadlines() {
   if (q.isLoading) return <Skeleton what="deadlines" cards={2} />
   if (q.error && !q.data) return <ErrorBox error={q.error} retry={() => q.refetch()} />
   if (!q.data?.length) return <EmptyData what="deadlines" />
+  const open = q.data.filter((d) => !d.done)
+  const groups: [string, Deadline[]][] = [
+    ['Overdue', open.filter((d) => d.daysLeft < 0)], ['This week', open.filter((d) => d.daysLeft >= 0 && d.daysLeft <= 7)],
+    ['Later', open.filter((d) => d.daysLeft > 7)], ['Done', q.data.filter((d) => d.done)],
+  ]
   return (
-    <ul className="grid gap-3">
-      {q.data.map((d) => (
-        <li key={d.id}>
-          <label className={`chalk-panel flex cursor-pointer items-center gap-4 p-4 ${d.done ? 'opacity-60' : ''}`}>
-            <input type="checkbox" checked={d.done} onChange={(e) => done.mutate({ id: d.id, d: e.target.checked })} className="h-6 w-6 accent-[#A8D08D]" />
-            <span className="flex-1">
-              <span className={`block font-hand text-xl ${d.done ? 'line-through' : ''}`}>{d.title}</span>
-              <span className="text-sm text-chalk-dim">{d.subjectCode ?? 'General'} · due {fmtDate(d.due)}</span>
-            </span>
-            <span className={`font-chalk text-2xl font-bold ${d.done ? '' : d.daysLeft <= 2 ? 'text-chalk-red' : d.daysLeft <= 7 ? 'text-chalk-yellow' : ''}`}>
-              {d.done ? 'done' : d.daysLeft < 0 ? 'overdue' : d.daysLeft === 0 ? 'today' : `${d.daysLeft}d`}
-            </span>
-          </label>
-        </li>
+    <div className="grid gap-7">
+      {open.length === 0 && <p className="font-hand text-xl">Sab ho gaya. Nothing left to submit.</p>}
+      {groups.filter(([, l]) => l.length).map(([name, list]) => (
+        <section key={name}>
+          <h2 className="mb-3 text-lg font-semibold text-chalk-dim">{name}</h2>
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {list.map((d, i) => (
+              <li key={d.id}><Arrive order={i} className="h-full">
+                <label className={`ticket cursor-pointer ${d.done ? 'ticket-done' : d.daysLeft <= 2 ? 'ticket-now' : ''}`}>
+                  <b className={`font-hand text-3xl leading-tight ${!d.done && d.daysLeft < 0 ? 'text-ink-red' : ''}`}>{d.done ? 'Done' : d.daysLeft < 0 ? 'Overdue' : d.daysLeft === 0 ? 'Today' : `${d.daysLeft} day${d.daysLeft === 1 ? '' : 's'}`}</b>
+                  <span className={`mt-1 text-lg leading-snug font-semibold ${d.done ? 'line-through' : ''}`}>{d.title}</span>
+                  <span className="text-sm text-ink-dim">{d.subjectCode ? `${d.subjectCode}, ` : ''}due {fmtDate(d.due)}</span>
+                  <span className="mt-auto flex min-h-11 items-center gap-3 pt-3"><input type="checkbox" checked={d.done} onChange={(e) => done.mutate({ id: d.id, d: e.target.checked })} className="size-6 accent-[#35602b]" />{d.done ? 'Submitted' : 'Mark as done'}</span>
+                </label>
+              </Arrive></li>
+            ))}
+          </ul>
+        </section>
       ))}
-    </ul>
+      {done.error && <p className="text-chalk-red" role="alert">{done.error.message}</p>}
+    </div>
   )
 }
 
@@ -51,17 +56,15 @@ function Exams() {
   if (q.error && !q.data) return <ErrorBox error={q.error} retry={() => q.refetch()} />
   if (!q.data?.length) return <EmptyData what="exams" />
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {q.data.map((e) => (
-        <Panel key={e.id}>
-          <div className="font-hand text-lg text-chalk-dim">{e.subjectCode}</div>
-          <div className="font-chalk text-2xl font-bold">{e.name}</div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="text-chalk-dim">{fmtDate(e.date)}{e.start ? ` · ${hhmm(e.start)}` : ''}{e.room ? ` · ${e.room}` : ''}</span>
-            <span className="chalk-rough font-chalk text-4xl font-bold">{e.daysLeft}<span className="text-lg"> days</span></span>
+    <ul className="grid gap-4 lg:grid-cols-2">
+      {q.data.map((e, i) => (
+        <li key={e.id}><Arrive order={i} className="h-full">
+          <div className="ticket hall-ticket flex-row! items-center justify-between gap-5">
+            <div><b className="block font-hand text-2xl leading-tight">{e.name}</b><span className="text-ink-dim">{e.subjectCode}, {fmtDate(e.date)}{e.start ? `, ${hhmm(e.start)}` : ''}{e.room ? `, ${e.room}` : ''}</span></div>
+            <b className={`shrink-0 text-right font-hand text-3xl leading-none ${e.daysLeft <= 7 ? 'text-ink-red' : ''}`}>{e.daysLeft === 0 ? 'Today' : <>{e.daysLeft}<span className="block text-base">day{e.daysLeft === 1 ? '' : 's'} left</span></>}</b>
           </div>
-        </Panel>
+        </Arrive></li>
       ))}
-    </div>
+    </ul>
   )
 }

@@ -63,15 +63,15 @@ export default function WelcomePage() {
           {way === null && (
             <div className="grid gap-4 md:grid-cols-3">
               <button onClick={() => setWay('quick')} className="chalk-panel p-6 text-left hover:border-chalk-yellow">
-                <div className="font-chalk text-2xl font-bold">Quick add</div>
+                <div className="font-hand text-2xl font-bold">Quick add</div>
                 <p className="mt-2 font-hand text-lg text-chalk-dim">Type each subject with classes attended and held. About a minute.</p>
               </button>
               <button onClick={() => setWay('photo')} className="chalk-panel p-6 text-left hover:border-chalk-yellow">
-                <div className="font-chalk text-2xl font-bold">Snap a photo</div>
+                <div className="font-hand text-2xl font-bold">Snap a photo</div>
                 <p className="mt-2 font-hand text-lg text-chalk-dim">Photo of your timetable or attendance report. You check what I read before saving.</p>
               </button>
               <button onClick={() => setWay('files')} className="chalk-panel p-6 text-left hover:border-chalk-yellow">
-                <div className="font-chalk text-2xl font-bold">Drop your files</div>
+                <div className="font-hand text-2xl font-bold">Drop your files</div>
                 <p className="mt-2 font-hand text-lg text-chalk-dim">CSV or Excel, all at once. I'll work out which file is what.</p>
               </button>
             </div>
