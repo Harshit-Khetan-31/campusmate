@@ -99,7 +99,7 @@ The plan reaches the target with the fewest exam marks in total and every subjec
 
 `history` only gives context ("aur dbms?"). It is never proof for a number. `mode:"rules"` = basic mode (no AI key, AI down, or the daily
 limit per student is reached). `note` = a small line under the answer, e.g. classes not marked yet; small talk never has one.
-Mate answers in the student's own language (Hinglish by default), as short as the question allows, and only gives data when asked.
+Mate answers in the language of the student's message (English, Hinglish, or Hindi script; a message like "dbms?" follows the chat so far, and "reply in English" wins), as short as the question allows, and only gives data when asked.
 `mood` = `chill | careful | nudge | motivate | honest | neutral` (from Java's status, never from the AI).
 `Action` = `{label, type:"CHECKIN", entry:{date,start,subjectCode,status}}`: a confirm button. The **frontend** calls
 `POST /checkin` with `entry` only when the student taps it; the AI never writes data.

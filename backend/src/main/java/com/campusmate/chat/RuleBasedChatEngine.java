@@ -16,6 +16,7 @@ import com.campusmate.exam.ExamService.ExamDto;
 import com.campusmate.gpa.GpaService;
 import com.campusmate.gpa.MarksService;
 import com.campusmate.gpa.domain.GpaMath.TargetResult;
+import com.campusmate.planner.domain.SkipPlanner;
 import com.campusmate.planner.domain.SkipPlanner.Decision;
 import com.campusmate.planner.domain.SkipPlanner.PlannerResult;
 import com.campusmate.timetable.TimetableService;
@@ -52,6 +53,8 @@ public class RuleBasedChatEngine implements ChatEngine {
 
     private final StudentTools tools;
     private final Random random;
+    /** The language of this answer. One engine per language, so every sentence below can say {@code t(english, hinglish)}. */
+    private final boolean english;
 
     @org.springframework.beans.factory.annotation.Autowired
     public RuleBasedChatEngine(StudentTools tools) {
@@ -59,8 +62,26 @@ public class RuleBasedChatEngine implements ChatEngine {
     }
 
     RuleBasedChatEngine(StudentTools tools, Random random) {
+        this(tools, random, false);
+    }
+
+    private RuleBasedChatEngine(StudentTools tools, Random random, boolean english) {
         this.tools = tools;
         this.random = random;
+        this.english = english;
+    }
+
+    private RuleBasedChatEngine in(boolean wanted) {
+        return wanted == english ? this : new RuleBasedChatEngine(tools, random, wanted);
+    }
+
+    private String t(String en, String hi) {
+        return english ? en : hi;
+    }
+
+    /** "1 bunk", "3 bunks" */
+    private static String bunks(int n) {
+        return n + (n == 1 ? " bunk" : " bunks");
     }
 
     @Override
@@ -70,6 +91,10 @@ public class RuleBasedChatEngine implements ChatEngine {
 
     @Override
     public ChatReply reply(long userId, String message, List<Turn> history) {
+        return in(Lang.of(message, history).english()).answer(userId, message, history);
+    }
+
+    private ChatReply answer(long userId, String message, List<Turn> history) {
         try {
             Optional<ChatReply> marks = marksQuestion(userId, message);
             return marks.isPresent() ? marks.get() : route(userId, message, Words.normalise(message), history);
@@ -99,6 +124,7 @@ public class RuleBasedChatEngine implements ChatEngine {
         boolean dayOff = has(m, "off", "days off", "day off", "trip", "ghar", "go home", "chhutti", "chhuttiyan", "vacation", "plan");
         boolean attendance = has(m, "attendance", "percentage", "percent", "status", "safe", "overall", "risk", "scene", "kitna", "kitni", "short", "shortage", "detained", "detention",
                 "lowest", "worst", "weak", "weakest", "kharab", "least");
+        dayOff |= has(m, "chutti", "chuttiyan", "leave") && has(m, "din", "days", "hafte", "week", "kab") && !has(m, "class", "classes");
         dayOff |= day.isPresent() && has(m, "chutti", "leave", "zaruri", "jana", "jaana", "jau", "jaun", "aana", "aau", "aaun");
         if (day.isPresent() && !bunk && has(m, "baje", "what time")) {
             return day.get().equals(tools.today()) ? today(userId) : classesOn(userId, day.get());
@@ -117,7 +143,7 @@ public class RuleBasedChatEngine implements ChatEngine {
             return smallTalk(m);
         }
         if (summary.subjects().isEmpty()) {
-            return reply("Teri attendance abhi mere paas nahi hai. Your data page pe add kar de, phir bata dunga.", Mood.NEUTRAL, List.of("attendance_summary"));
+            return reply(t("I don't have your attendance yet. Add it on the Your data page and I'll tell you.", "Teri attendance abhi mere paas nahi hai. Your data page pe add kar de, phir bata dunga."), Mood.NEUTRAL, List.of("attendance_summary"));
         }
         if (subject.isEmpty()) {
             Optional<String> unknown = unknownSubject(original, m);
@@ -149,56 +175,70 @@ public class RuleBasedChatEngine implements ChatEngine {
     // ---------------------------------------------------------------- just talking
 
     private ChatReply notFound(String word, AttendanceSummary s) {
-        return reply(word + "? Ye subject tere data mein nahi mila. Full naam kya hai? Tere paas "
-                + s.subjects().stream().map(RuleBasedChatEngine::shortName).collect(Collectors.joining(", ")) + " hain.", Mood.NEUTRAL, List.of());
+        return reply(word + t("? I can't find that subject in your data. What's the full name? You have ", "? Ye subject tere data mein nahi mila. Full naam kya hai? Tere paas ")
+                + s.subjects().stream().map(RuleBasedChatEngine::shortName).collect(Collectors.joining(", ")) + t(".", " hain."), Mood.NEUTRAL, List.of());
     }
 
     private ChatReply smallTalk(String m) {
+        if (has(m, "hindi", "hinglish", "english")) {
+            return reply(t("Sure, English it is.", "Theek hai, ab Hindi mein hi baat karenge."), Mood.CHILL, List.of());
+        }
         if (has(m, "lol", "lmao", "haha", "hahaha", "hehe", "xd")) {
-            return reply(pick("Haha, sahi hai.", "Hasi toh aa gayi, ab bata kya chal raha hai?"), Mood.CHILL, List.of());
+            return reply(english ? pick("Haha, fair enough.", "Okay, that got me. So what's going on?")
+                    : pick("Haha, sahi hai.", "Hasi toh aa gayi, ab bata kya chal raha hai?"), Mood.CHILL, List.of());
         }
         if (has(m, "joke", "jokes", "bore", "bored", "boring")) {
-            return reply(pick("Teacher: kal kyun nahi aaye? Student: sir, aapne hi toh bola tha, kal se dhyan dena.",
+            return reply(english ? pick("Teacher: why weren't you here yesterday? Student: sir, you said pay attention from tomorrow.", "Attendance is funny. When it's taken nobody teaches, and when they teach nobody takes it.")
+                    : pick("Teacher: kal kyun nahi aaye? Student: sir, aapne hi toh bola tha, kal se dhyan dena.",
                     "Attendance bhi ajeeb hai yaar. Jab hoti hai tab padhai nahi, jab padhai hoti hai tab attendance nahi."), Mood.CHILL, List.of());
         }
         if (has(m, "love you", "luv u", "best", "great", "awesome", "mast", "op")) {
-            return reply(pick("Arre bas bas, sharma jaunga.", "Tu bhi mast hai yaar."), Mood.CHILL, List.of());
+            return reply(english ? pick("Aw, stop it.", "You're pretty great too.")
+                    : pick("Arre bas bas, sharma jaunga.", "Tu bhi mast hai yaar."), Mood.CHILL, List.of());
         }
         if (has(m, "useless", "bekar", "bakwas", "stupid", "pagal", "bad bot")) {
-            return reply(pick("Sorry yaar, kya galat hua bata de?", "Theek hai, sunn liya. Phir se pooch, dhyan se bataunga."), Mood.NEUTRAL, List.of());
+            return reply(english ? pick("Sorry, what did I get wrong?", "Fair. Ask me again and I'll listen properly.")
+                    : pick("Sorry yaar, kya galat hua bata de?", "Theek hai, sunn liya. Phir se pooch, dhyan se bataunga."), Mood.NEUTRAL, List.of());
         }
         if (has(m, "aur bata", "aur suna", "aur bol")) {
-            return reply(pick("Bas yaar, sab same. Tu suna.", "Mera toh wahi roz ka. Tera din kaisa gaya?"), Mood.CHILL, List.of());
+            return reply(english ? pick("Same old, honestly. What about you?", "Nothing new here. How was your day?")
+                    : pick("Bas yaar, sab same. Tu suna.", "Mera toh wahi roz ka. Tera din kaisa gaya?"), Mood.CHILL, List.of());
         }
         if (has(m, "help", "what can you do", "kya kar sakte", "kya kar sakta")) {
-            return reply("Attendance, bunk, timetable, deadlines, exams aur CGPA, tere data se jo poochna hai pooch le. Jaise: kal bunk kar sakte hain?",
+            return reply(t("Ask me about your attendance, bunks, timetable, deadlines, exams or CGPA. Like: can I bunk tomorrow?", "Attendance, bunk, timetable, deadlines, exams aur CGPA, tere data se jo poochna hai pooch le. Jaise: kal bunk kar sakte hain?"),
                     Mood.NEUTRAL, List.of());
         }
         if (has(m, "motivate", "motivation", "demotivated", "tired", "thak", "sad", "stressed", "stress", "low", "give up", "tension", "dukhi", "udaas", "lonely")) {
-            return reply(pick("Arre yaar, hota hai kabhi kabhi. Thoda break le, paani pi, phir ek chhoti cheez se start kar.",
+            return reply(english ? pick("Happens to everyone. Take a short break, drink some water, then start with one small thing.", "I get it. Finish just one thing today, the rest can wait.", "Tough day, huh? You don't have to fix everything at once. One step is enough.")
+                    : pick("Arre yaar, hota hai kabhi kabhi. Thoda break le, paani pi, phir ek chhoti cheez se start kar.",
                     "Samajh sakta hoon yaar. Aaj bas ek kaam khatam kar, baaki kal dekhenge.",
                     "Tough day hai na? Koi baat nahi, sab ek saath theek nahi karna. Ek step kaafi hai."), Mood.MOTIVATE, List.of());
         }
         if (has(m, "thanks", "thank you", "thank", "thx", "shukriya", "dhanyavaad", "ty")) {
-            return reply(pick("Arre koi na yaar.", "Mention not, bhai.", "Kabhi bhi."), Mood.CHILL, List.of());
+            return reply(english ? pick("No problem!", "Anytime.", "Happy to help.")
+                    : pick("Arre koi na yaar.", "Mention not, bhai.", "Kabhi bhi."), Mood.CHILL, List.of());
         }
         if (has(m, "bye", "good night", "gn", "chalta hu", "chalo bye", "see you")) {
-            return reply(pick("Chal, milte hain.", "Bye yaar, dhyan rakhna."), Mood.CHILL, List.of());
+            return reply(english ? pick("See you around.", "Bye, take care.")
+                    : pick("Chal, milte hain.", "Bye yaar, dhyan rakhna."), Mood.CHILL, List.of());
         }
         if (has(m, "who are you", "tu kaun", "kaun hai tu", "who made you", "kisne banaya", "your name", "tera naam", "are you ai", "bot")) {
-            return reply("Main Mate hoon, tera college wala dost. Tere data se attendance, deadlines, exams aur CGPA ka hisaab rakhta hoon.", Mood.NEUTRAL, List.of());
+            return reply(t("I'm Mate, your college buddy. I keep track of your attendance, deadlines, exams and CGPA from your data.", "Main Mate hoon, tera college wala dost. Tere data se attendance, deadlines, exams aur CGPA ka hisaab rakhta hoon."), Mood.NEUTRAL, List.of());
         }
         if (has(m, "whats up", "what's up", "wassup", "whatsup", "sup", "how are you", "kaise ho", "kaisa hai", "kaise hai", "kya haal", "kya chal", "kya kar", "how r u", "kya scene")) {
-            return reply(pick("Bas badhiya bhai, tu bata? College kaisa chal raha hai?", "Sab mast yaar. Tera kya scene hai?", "Badhiya, tu suna."), Mood.CHILL, List.of());
+            return reply(english ? pick("All good here, you? How's college going?", "Doing great. What's up with you?", "Pretty good! How about you?")
+                    : pick("Bas badhiya bhai, tu bata? College kaisa chal raha hai?", "Sab mast yaar. Tera kya scene hai?", "Badhiya, tu suna."), Mood.CHILL, List.of());
         }
         if (has(m, "hi", "hii", "hiii", "hello", "helo", "hlo", "hey", "heyy", "yo", "namaste", "good morning", "good evening", "good afternoon", "oye", "bhai", "bro")
                 && m.trim().split(" ").length <= 4) {
-            return reply(pick("Hey! Kya haal hai?", "Haan bol yaar, kya scene hai?", "Hey, bata kya chal raha hai?"), Mood.CHILL, List.of());
+            return reply(english ? pick("Hey! How's it going?", "Hey, what's up?", "Hi! What do you need?")
+                    : pick("Hey! Kya haal hai?", "Haan bol yaar, kya scene hai?", "Hey, bata kya chal raha hai?"), Mood.CHILL, List.of());
         }
         if (has(m, "ok", "okay", "acha", "achha", "accha", "theek hai", "hmm", "cool", "nice", "haan", "sahi hai") && m.trim().split(" ").length <= 3) {
-            return reply(pick("Haan, aur bata.", "Sahi hai. Kuch aur?"), Mood.CHILL, List.of());
+            return reply(english ? pick("Cool. What else is up?", "Alright. Anything else?")
+                    : pick("Haan, aur bata.", "Sahi hai. Kuch aur?"), Mood.CHILL, List.of());
         }
-        return reply("Ye mujhe nahi pata yaar. Attendance, timetable, deadlines, exams ya CGPA ka kuch ho toh pooch.", Mood.NEUTRAL, List.of());
+        return reply(t("That one I don't know. I can help with attendance, timetable, deadlines, exams or CGPA.", "Ye mujhe nahi pata yaar. Attendance, timetable, deadlines, exams ya CGPA ka kuch ho toh pooch."), Mood.NEUTRAL, List.of());
     }
 
     /**
@@ -255,7 +295,7 @@ public class RuleBasedChatEngine implements ChatEngine {
 
     private String dayWord(LocalDate d) {
         LocalDate today = tools.today();
-        return d.equals(today) ? "aaj" : d.equals(today.plusDays(1)) ? "kal" : DAY.format(d) + " ko";
+        return d.equals(today) ? t("today", "aaj") : d.equals(today.plusDays(1)) ? t("tomorrow", "kal") : t("on ", "") + DAY.format(d) + t("", " ko");
     }
 
     // ---------------------------------------------------------------- attendance
@@ -265,34 +305,35 @@ public class RuleBasedChatEngine implements ChatEngine {
         List<SubjectAttendance> danger = s.subjects().stream().filter(x -> x.status() == AttendanceStatus.DANGER).toList();
         List<SubjectAttendance> edge = s.subjects().stream().filter(x -> x.status() != AttendanceStatus.DANGER
                 && x.status() != AttendanceStatus.NO_CLASSES && x.canSkip() == 0).toList();
-        String overall = "Overall " + pct(s.overall().percent()) + " hai.";
+        String overall = t("You're at " + pct(s.overall().percent()) + " overall.", "Overall " + pct(s.overall().percent()) + " hai.");
         if (danger.isEmpty() && edge.isEmpty()) {
-            return reply(overall + " Har subject " + rule + "% ke upar hai, tension mat le.", Mood.CHILL, List.of("attendance_summary"), "kal bunk kar sakte hain?");
+            return reply(overall + t(" Every subject is at " + rule + "% or above, so relax.", " Har subject " + rule + "% ya upar hai, tension mat le."), Mood.CHILL, List.of("attendance_summary"), t("can I bunk tomorrow?", "kal bunk kar sakte hain?"));
         }
         StringBuilder b = new StringBuilder(overall);
         if (!danger.isEmpty()) {
-            b.append(" ").append(rule).append("% ke neeche: ").append(danger.stream().map(x -> shortName(x) + " " + pct(x.percent())
-                    + (x.reachable() ? " (next " + x.mustAttend() + " attend kar)" : " (is sem recover nahi hoga)")).collect(Collectors.joining(", "))).append(".");
+            b.append(t(" Below " + rule + "%: ", " " + rule + "% ke neeche: ")).append(danger.stream().map(x -> shortName(x) + " " + pct(x.percent())
+                    + (x.reachable() ? t(" (attend the next " + x.mustAttend() + ")", " (next " + x.mustAttend() + " attend kar)") : t(" (can't recover this sem)", " (is sem recover nahi hoga)"))).collect(Collectors.joining(", "))).append(".");
         }
         if (!edge.isEmpty()) {
-            b.append(" Edge pe: ").append(edge.stream().map(RuleBasedChatEngine::shortName).collect(Collectors.joining(", "))).append(".");
+            b.append(t(" On the edge: ", " Edge pe: ")).append(edge.stream().map(RuleBasedChatEngine::shortName).collect(Collectors.joining(", "))).append(".");
         }
         Mood mood = danger.stream().anyMatch(x -> !x.reachable()) ? Mood.HONEST : danger.isEmpty() ? Mood.NUDGE : Mood.MOTIVATE;
-        return reply(b.toString(), mood, List.of("attendance_summary"), "kahan bunk ki jagah hai?");
+        return reply(b.toString(), mood, List.of("attendance_summary"), t("where can I bunk?", "kahan bunk ki jagah hai?"));
     }
 
     /** "os ka kya scene hai": the percentage, and only the one thing that matters about it. */
     private ChatReply percent(AttendanceSummary s, SubjectAttendance x) {
         int rule = s.thresholdPercent();
         Mood mood = Mood.of(x);
-        String at = x.subjectName() + " " + pct(x.percent()) + " pe hai";
+        String name = x.subjectName(), p = pct(x.percent());
         String text = switch (mood) {
-            case CHILL -> at + ", " + x.canSkip() + " bunks bache hain.";
-            case CAREFUL -> at + ", bas 1 bunk bacha hai.";
-            case NUDGE -> at + ", bilkul edge pe. Abhi koi bunk nahi.";
-            case MOTIVATE -> at + ", thoda tight hai. Next " + x.mustAttend() + " classes attend kar le, " + rule + "% pe aa jayega.";
+            case CHILL -> t(name + " is at " + p + ", you have " + bunks(x.canSkip()) + " left.", name + " " + p + " pe hai, " + x.canSkip() + " bunks bache hain.");
+            case CAREFUL -> t(name + " is at " + p + ", just 1 bunk left.", name + " " + p + " pe hai, bas 1 bunk bacha hai.");
+            case NUDGE -> t(name + " is at " + p + ", right on the edge. No bunks for now.", name + " " + p + " pe hai, bilkul edge pe. Abhi koi bunk nahi.");
+            case MOTIVATE -> t(name + " is at " + p + ", a bit tight. Attend the next " + x.mustAttend() + " classes and you're back at " + rule + "%.",
+                    name + " " + p + " pe hai, thoda tight hai. Next " + x.mustAttend() + " classes attend kar le, " + rule + "% pe aa jayega.");
             case HONEST -> hopeless(x, rule);
-            case NEUTRAL -> x.subjectName() + " mein abhi koi class count nahi hui.";
+            case NEUTRAL -> t("No classes counted in " + name + " yet.", name + " mein abhi koi class count nahi hui.");
         };
         return reply(text + zoneNote(s, x), mood, List.of("safe_to_skip"));
     }
@@ -303,23 +344,26 @@ public class RuleBasedChatEngine implements ChatEngine {
         Mood mood = Mood.of(x);
         String name = x.subjectName(), p = pct(x.percent());
         String text = switch (mood) {
-            case CHILL -> "Haan, " + name + " mein " + x.canSkip() + " bunks bache hain. Abhi " + p + " pe hai.";
-            case CAREFUL -> "Haan, par bas 1 bunk bacha hai. " + name + " " + p + " pe hai.";
-            case NUDGE -> "Nahi yaar, " + name + " " + p + " pe hai. Ek bhi miss hui toh " + rule + "% ke neeche.";
-            case MOTIVATE -> "Nahi yaar, " + name + " " + p + " pe hai. Pehle next " + x.mustAttend() + " classes attend kar, tab " + rule + "% hoga.";
+            case CHILL -> t("Yeah, you can. " + bunks(x.canSkip()) + " left in " + name + ", it's at " + p + ".", "Haan, " + name + " mein " + x.canSkip() + " bunks bache hain. Abhi " + p + " pe hai.");
+            case CAREFUL -> t("You can, but it's your last one: 1 bunk left in " + name + ", at " + p + ".", "Haan, par bas 1 bunk bacha hai. " + name + " " + p + " pe hai.");
+            case NUDGE -> t("Better not. " + name + " is at " + p + ", and one miss takes it below " + rule + "%.", "Nahi yaar, " + name + " " + p + " pe hai. Ek bhi miss hui toh " + rule + "% ke neeche.");
+            case MOTIVATE -> t("Not now. " + name + " is at " + p + ". Attend the next " + x.mustAttend() + " classes first to get back to " + rule + "%.",
+                    "Nahi yaar, " + name + " " + p + " pe hai. Pehle next " + x.mustAttend() + " classes attend kar, tab " + rule + "% hoga.");
             case HONEST -> hopeless(x, rule);
-            case NEUTRAL -> name + " mein abhi koi class count nahi hui.";
+            case NEUTRAL -> t("No classes counted in " + name + " yet.", name + " mein abhi koi class count nahi hui.");
         };
         return reply(text + zoneNote(s, x), mood, List.of("safe_to_skip"));
     }
 
-    private static String hopeless(SubjectAttendance x, int rule) {
-        return "Sach bolun? " + x.subjectName() + " " + pct(x.percent()) + " pe hai, saari classes attend karke bhi " + rule
+    private String hopeless(SubjectAttendance x, int rule) {
+        return english ? "Honestly? " + x.subjectName() + " is at " + pct(x.percent()) + ", and even attending every class won't get it to " + rule
+                + "%. Talk to your faculty or HOD soon."
+                : "Sach bolun? " + x.subjectName() + " " + pct(x.percent()) + " pe hai, saari classes attend karke bhi " + rule
                 + "% nahi hoga. Faculty ya HOD se jaldi baat kar.";
     }
 
     /** The college's bands, when the student has them: what "clear" (85% or more) needs, and what the middle band means. */
-    private static String zoneNote(AttendanceSummary s, SubjectAttendance x) {
+    private String zoneNote(AttendanceSummary s, SubjectAttendance x) {
         if (x.zone() == null || s.clearPercent() == null) {
             return "";
         }
@@ -327,10 +371,13 @@ public class RuleBasedChatEngine implements ChatEngine {
         int clear = s.clearPercent();
         return switch (x.zone()) {
             case CLEAR -> x.canSkipClear() < x.canSkip()
-                    ? " Par " + clear + "% ke upar rehna hai toh sirf " + x.canSkipClear() + ", uske neeche HOD ka condonation lagega." : "";
-            case CONDONATION -> " Dhyan de: " + clear + "% se kam hai (" + rule + "% se upar), toh HOD ka condonation lagega."
+                    ? t(" But only " + x.canSkipClear() + " if you want to stay at " + clear + "%; below that you need HOD condonation.",
+                    " Par " + clear + "% ke upar rehna hai toh sirf " + x.canSkipClear() + ", uske neeche HOD ka condonation lagega.") : "";
+            case CONDONATION -> english ? " Heads up: it's below " + clear + "% (but not below " + rule + "%), so you need HOD condonation."
+                    + (x.clearReachable() ? " Attend the next " + x.mustAttendClear() + " to reach " + clear + "%." : "")
+                    : " Dhyan de: " + clear + "% se kam hai (" + rule + "% se upar), toh HOD ka condonation lagega."
                     + (x.clearReachable() ? " " + clear + "% ke liye next " + x.mustAttendClear() + " attend karni hain." : "");
-            case NOT_ELIGIBLE -> " " + rule + "% ke neeche matlab is course mein eligible nahi.";
+            case NOT_ELIGIBLE -> t(" Below " + rule + "% means you're not eligible in this course.", " " + rule + "% ke neeche matlab is course mein eligible nahi.");
             case NO_CLASSES -> "";
         };
     }
@@ -338,24 +385,28 @@ public class RuleBasedChatEngine implements ChatEngine {
     private ChatReply skipOverview(AttendanceSummary s) {
         List<SubjectAttendance> can = s.subjects().stream().filter(x -> x.canSkip() > 0).toList();
         if (can.isEmpty()) {
-            return reply("Abhi kahin bunk ki jagah nahi hai yaar. Is week saari classes attend kar.", Mood.NUDGE, List.of("attendance_summary"));
+            return reply(t("No room for bunks anywhere right now. Attend everything this week.", "Abhi kahin bunk ki jagah nahi hai yaar. Is week saari classes attend kar."), Mood.NUDGE, List.of("attendance_summary"));
         }
         List<SubjectAttendance> cannot = s.subjects().stream().filter(x -> x.canSkip() == 0 && x.status() != AttendanceStatus.NO_CLASSES).toList();
-        String text = "Bunk bache hain: " + can.stream().map(x -> shortName(x) + " " + x.canSkip()).collect(Collectors.joining(", ")) + "."
-                + (cannot.isEmpty() ? "" : " " + cannot.stream().map(RuleBasedChatEngine::shortName).collect(Collectors.joining(", ")) + " mat chhodna.");
-        return reply(text, Mood.CAREFUL, List.of("attendance_summary"), "kal bunk kar sakte hain?");
+        String text = t("Bunks left: ", "Bunk bache hain: ") + can.stream().map(x -> shortName(x) + " " + x.canSkip()).collect(Collectors.joining(", ")) + "."
+                + (cannot.isEmpty() ? "" : t(" Don't skip ", " ") + cannot.stream().map(RuleBasedChatEngine::shortName).collect(Collectors.joining(", ")) + t(".", " mat chhodna."));
+        return reply(text, Mood.CAREFUL, List.of("attendance_summary"), t("can I bunk tomorrow?", "kal bunk kar sakte hain?"));
     }
 
     private ChatReply whatIf(long userId, AttendanceSummary s, Optional<SubjectAttendance> subject, String verb, int n) {
         boolean attend = verb.equals("attend") || verb.equals("go to");
         if (subject.isEmpty()) {
-            return askWhichSubject(s, "agar " + n + (attend ? " attend karu " : " miss karu "));
+            return askWhichSubject(s, english ? "what if I " + (attend ? "attend " : "miss ") + n + " " : "agar " + n + (attend ? " attend karu " : " miss karu "));
         }
         SubjectAttendance a = tools.whatIf(userId, subject.get().subjectCode(), attend ? n : 0, attend ? 0 : n).after();
-        String verdict = a.status() == AttendanceStatus.DANGER ? s.thresholdPercent() + "% ke neeche."
-                : a.canSkip() > 0 ? "phir bhi safe, " + a.canSkip() + " bunk bachenge." : "bilkul edge pe, phir koi bunk nahi.";
-        return reply(n + (attend ? " aur attend ki toh " : " aur miss ki toh ") + a.subjectName() + " " + pct(a.percent()) + " ho jayega, " + verdict,
-                Mood.of(a), List.of("what_if"));
+        boolean below = a.status() == AttendanceStatus.DANGER;
+        int rule = s.thresholdPercent();
+        String text = english
+                ? (attend ? "Attend " : "Miss ") + n + " more and " + a.subjectName() + " goes to " + pct(a.percent())
+                + (below ? (attend ? ", still below " : ", below ") + rule + "%." : a.canSkip() > 0 ? ", still safe with " + bunks(a.canSkip()) + " left." : ", right on the edge with no bunks left.")
+                : n + (attend ? " aur attend ki toh " : " aur miss ki toh ") + a.subjectName() + " " + pct(a.percent()) + " ho jayega, "
+                + (below ? rule + "% ke neeche." : a.canSkip() > 0 ? "phir bhi safe, " + a.canSkip() + " bunk bachenge." : "bilkul edge pe, phir koi bunk nahi.");
+        return reply(text, Mood.of(a), List.of("what_if"));
     }
 
     // ---------------------------------------------------------------- days
@@ -364,41 +415,59 @@ public class RuleBasedChatEngine implements ChatEngine {
         PlannerResult plan = tools.daysOff(userId, day, day);
         String when = dayWord(day);
         if (plan.days().isEmpty()) {
-            return reply(up(when) + " toh koi class hi nahi hai.", Mood.CHILL, List.of("days_off"));
+            return reply(t("No classes " + when + ".", up(when) + " toh koi class hi nahi hai."), Mood.CHILL, List.of("days_off"));
         }
         if (plan.fullDaysOff().contains(day)) {
-            return reply("Haan, " + when + " poora din off le sakte ho. Sab subjects " + plan.requiredPercent() + "% ke upar rahenge.", Mood.CHILL, List.of("days_off"));
+            return reply(t("Yes, you can take the full day off " + when + ". Every subject stays at " + plan.requiredPercent() + "% or above.",
+                    "Haan, " + when + " poora din off le sakte ho. Sab subjects " + plan.requiredPercent() + "% ya upar rahenge."), Mood.CHILL, List.of("days_off"));
         }
-        List<String> must = plan.days().get(0).classes().stream()
-                .filter(c -> c.decision() == Decision.ATTEND && c.reason().startsWith("Needed"))
-                .map(c -> nameOf(s, c.subjectCode()) + " (" + c.start() + ")").distinct().toList();
-        return reply(must.isEmpty() ? "Poora din mat chhod yaar, bunk budget khatam ho jayega."
-                : up(when) + " " + String.join(", ", must) + " mat chhodna, baaki dekh le.", Mood.NUDGE, List.of("days_off"));
+        List<SkipPlanner.ClassDecision> classes = plan.days().get(0).classes();
+        List<String> must = classes.stream().filter(c -> c.decision() == Decision.ATTEND && c.reason().startsWith("Needed"))
+                .map(c -> nameOf(s, c.subjectCode()) + " (" + c.start() + ")").toList();
+        if (must.isEmpty()) {
+            return reply(t("Better not take the whole day off, it would use up your bunks.", "Poora din mat chhod yaar, bunk budget khatam ho jayega."), Mood.NUDGE, List.of("days_off"));
+        }
+        // Only subjects with a spare bunk for every class of theirs that day
+        List<String> free = plan.perSubject().stream()
+                .filter(b -> b.remainingBudget() > 0 && classes.stream().filter(c -> c.subjectCode().equals(b.subjectCode())).count() <= b.remainingBudget())
+                .map(b -> nameOf(s, b.subjectCode())).toList();
+        String keep = String.join(", ", must);
+        return reply(t("Not the whole day. Don't skip " + keep + " " + when + "." + (free.isEmpty() ? "" : " You can skip " + String.join(" and ", free) + "."),
+                "Poora din nahi. " + up(when) + " " + keep + " mat chhodna." + (free.isEmpty() ? "" : " " + String.join(" aur ", free) + " chhod sakte ho.")),
+                Mood.NUDGE, List.of("days_off"));
+    }
+
+    /**
+     * "Can I take Wednesday off?" for the AI engine as well: a reply that turns "don't skip" into "skip" has only correct
+     * numbers, so no check would catch it. Java words this answer itself.
+     */
+    ChatReply day(long userId, LocalDate date, boolean inEnglish) {
+        return in(inEnglish).dayCheck(userId, tools.attendanceSummary(userId), date);
     }
 
     private ChatReply daysOff(long userId, AttendanceSummary s) {
         LocalDate from = tools.today().plusDays(1);
         PlannerResult plan = tools.daysOff(userId, from, from.plusDays(13));
         if (plan.fullDaysOff().isEmpty()) {
-            return reply("Agle 2 weeks mein poora din off lene ki jagah nahi hai"
-                            + weakest(s).map(x -> ", " + x.subjectName() + " sabse tight hai").orElse("") + ".", Mood.NUDGE, List.of("days_off"));
+            return reply(t("No full day off possible in the next 2 weeks", "Agle 2 weeks mein poora din off lene ki jagah nahi hai")
+                            + weakest(s).map(x -> ", " + x.subjectName() + t(" is the tightest", " sabse tight hai")).orElse("") + ".", Mood.NUDGE, List.of("days_off"));
         }
-        return reply("Agle 2 weeks mein ye din poore off le sakte ho: " + plan.fullDaysOff().stream().map(DAY::format).collect(Collectors.joining(", "))
-                + ". Bas baaki classes attend karna.", Mood.CHILL, List.of("days_off"));
+        return reply(t("In the next 2 weeks you can take these days fully off: ", "Agle 2 weeks mein ye din poore off le sakte ho: ") + plan.fullDaysOff().stream().map(DAY::format).collect(Collectors.joining(", "))
+                + t(". Just attend the rest.", ". Bas baaki classes attend karna."), Mood.CHILL, List.of("days_off"));
     }
 
     private ChatReply holidays(long userId) {
         List<StudentTools.HolidayDay> list = tools.holidays(userId);
-        return reply(list.isEmpty() ? "Tere data mein aage koi holiday nahi hai."
-                : (list.size() == 1 ? "Next holiday: " : "Aage ke holidays: ") + list.stream().limit(4).map(h -> h.name() + " (" + DAY.format(h.date()) + ")").collect(Collectors.joining(", ")) + ".",
+        return reply(list.isEmpty() ? t("No upcoming holidays in your data.", "Tere data mein aage koi holiday nahi hai.")
+                : (list.size() == 1 ? "Next holiday: " : t("Upcoming holidays: ", "Aage ke holidays: ")) + list.stream().limit(4).map(h -> h.name() + " (" + DAY.format(h.date()) + ")").collect(Collectors.joining(", ")) + ".",
                 Mood.NEUTRAL, List.of("holidays"));
     }
 
     private ChatReply classesOn(long userId, LocalDate date) {
         StudentTools.DayClasses d = tools.timetableDay(userId, date);
         String when = dayWord(date);
-        String text = d.holiday() != null ? up(when) + " chhutti hai, " + d.holiday() + "."
-                : d.classes().isEmpty() ? up(when) + " koi class nahi hai."
+        String text = d.holiday() != null ? t("It's a holiday " + when + ", " + d.holiday() + ".", up(when) + " chhutti hai, " + d.holiday() + ".")
+                : d.classes().isEmpty() ? t("No classes " + when + ".", up(when) + " koi class nahi hai.")
                 : up(when) + ": " + d.classes().stream().map(c -> c.start() + " " + c.subjectName()).collect(Collectors.joining(", ")) + ".";
         return reply(text, Mood.NEUTRAL, List.of("timetable_day"));
     }
@@ -406,38 +475,39 @@ public class RuleBasedChatEngine implements ChatEngine {
     private ChatReply today(long userId) {
         List<ClassItem> classes = tools.todayClasses(userId).classes();
         if (classes.isEmpty()) {
-            return reply("Aaj koi class nahi hai.", Mood.CHILL, List.of("today_classes"));
+            return reply(t("No classes today.", "Aaj koi class nahi hai."), Mood.CHILL, List.of("today_classes"));
         }
         Optional<ClassItem> now = classes.stream().filter(c -> c.nowOrNext() == TimetableService.When.NOW).findFirst();
         Optional<ClassItem> next = classes.stream().filter(c -> c.nowOrNext() == TimetableService.When.NEXT).findFirst();
         if (now.isEmpty() && next.isEmpty()) {
-            return reply("Aaj ki saari classes khatam.", Mood.CHILL, List.of("today_classes"));
+            return reply(t("You're done with classes for today.", "Aaj ki saari classes khatam."), Mood.CHILL, List.of("today_classes"));
         }
-        String text = now.map(c -> "Abhi " + c.subjectName() + " chal rahi hai" + room(c) + ", " + c.end() + " tak. ").orElse("")
-                + next.map(c -> "Next " + c.subjectName() + " hai, " + c.start() + " baje" + room(c) + ".").orElse("");
+        String text = now.map(c -> t("Right now it's " + c.subjectName() + room(c) + ", till " + c.end() + ". ", "Abhi " + c.subjectName() + " chal rahi hai" + room(c) + ", " + c.end() + " tak. ")).orElse("")
+                + next.map(c -> t("Next is " + c.subjectName() + " at " + c.start() + room(c) + ".", "Next " + c.subjectName() + " hai, " + c.start() + " baje" + room(c) + ".")).orElse("");
         return reply(text.trim(), Mood.NEUTRAL, List.of("today_classes"));
     }
 
     private ChatReply deadlines(long userId, int days) {
         List<DeadlineDto> open = tools.deadlines(userId, days).stream().filter(d -> !d.done()).toList();
         if (open.isEmpty()) {
-            return reply((days == 0 ? "Aaj" : days == 7 ? "Is week" : "Agle 2 weeks mein") + " kuch due nahi hai.", Mood.CHILL, List.of("deadlines"), "next exam kab hai?");
+            return reply(english ? "Nothing due " + (days == 0 ? "today." : days == 7 ? "this week." : "in the next 2 weeks.")
+                    : (days == 0 ? "Aaj" : days == 7 ? "Is week" : "Agle 2 weeks mein") + " kuch due nahi hai.", Mood.CHILL, List.of("deadlines"), t("when is my next exam?", "next exam kab hai?"));
         }
         DeadlineDto first = open.get(0);
         return reply(open.stream().limit(4).map(d -> d.title() + " (" + due(d.daysLeft()) + ")").collect(Collectors.joining(", "))
-                        + (open.size() > 4 ? " aur " + (open.size() - 4) + " aur" : "") + ".",
-                first.daysLeft() <= 2 ? Mood.NUDGE : Mood.CAREFUL, List.of("deadlines"), "next exam kab hai?");
+                        + (open.size() > 4 ? t(" and ", " aur ") + (open.size() - 4) + t(" more", " aur") : "") + ".",
+                first.daysLeft() <= 2 ? Mood.NUDGE : Mood.CAREFUL, List.of("deadlines"), t("when is my next exam?", "next exam kab hai?"));
     }
 
     private ChatReply exams(long userId) {
         List<ExamDto> list = tools.upcomingExams(userId);
         if (list.isEmpty()) {
-            return reply("Tere data mein koi exam nahi hai. Your data page pe add kar de.", Mood.NEUTRAL, List.of("upcoming_exams"));
+            return reply(t("There are no exams in your data. You can add them on the Your data page.", "Tere data mein koi exam nahi hai. Your data page pe add kar de."), Mood.NEUTRAL, List.of("upcoming_exams"));
         }
         ExamDto e = list.get(0);
-        return reply(e.name() + " " + DAY.format(e.date()) + " ko hai" + (e.start() == null ? "" : ", " + e.start() + " baje")
-                        + (e.room() == null ? "" : ", " + e.room()) + ". " + (e.daysLeft() == 0 ? "Aaj hi hai!" : e.daysLeft() == 1 ? "Kal hi hai." : e.daysLeft() + " din bache hain."),
-                e.daysLeft() <= 7 ? Mood.NUDGE : Mood.NEUTRAL, List.of("upcoming_exams"), "is week kya due hai?");
+        return reply(e.name() + t(" is on ", " ") + DAY.format(e.date()) + t("", " ko hai") + (e.start() == null ? "" : t(" at " + e.start(), ", " + e.start() + " baje"))
+                        + (e.room() == null ? "" : ", " + e.room()) + ". " + (e.daysLeft() == 0 ? t("That's today!", "Aaj hi hai!") : e.daysLeft() == 1 ? t("That's tomorrow.", "Kal hi hai.") : e.daysLeft() + t(" days to go.", " din bache hain.")),
+                e.daysLeft() <= 7 ? Mood.NUDGE : Mood.NEUTRAL, List.of("upcoming_exams"), t("what's due this week?", "is week kya due hai?"));
     }
 
     // ---------------------------------------------------------------- marks and grades
@@ -478,7 +548,7 @@ public class RuleBasedChatEngine implements ChatEngine {
         }
         String code = findMarksSubject(userId, raw);
         if (code == null) {
-            return Optional.of(reply("Kis subject mein? Aise pooch: DBMS mein A+ ke liye kitne marks chahiye?", Mood.NEUTRAL, List.of()));
+            return Optional.of(reply(t("Which subject? Ask like: how many marks do I need in DBMS for an A+?", "Kis subject mein? Aise pooch: DBMS mein A+ ke liye kitne marks chahiye?"), Mood.NEUTRAL, List.of()));
         }
         String g = grade.group(1).toUpperCase(Locale.ROOT);
         MarksService.NeededDto n = tools.marksNeeded(userId, code, g);
@@ -513,15 +583,16 @@ public class RuleBasedChatEngine implements ChatEngine {
         String text;
         Mood mood = Mood.NEUTRAL;
         switch (n.status()) {
-            case "ALREADY_SAFE" -> text = who + " mein " + n.grade() + " already pakad liya hai (" + internals + ").";
+            case "ALREADY_SAFE" -> text = t("You've already got " + n.grade() + " locked in " + who + " (" + internals + ").", who + " mein " + n.grade() + " already pakad liya hai (" + internals + ").");
             case "NEEDED" -> {
-                text = who + " mein " + n.grade() + " ke liye end-sem mein " + n.seeNeeded() + " out of " + n.seeMax() + " chahiye (" + internals + ").";
+                text = t("For " + n.grade() + " in " + who + " you need " + n.seeNeeded() + " out of " + n.seeMax() + " in the end-sem (" + internals + ").",
+                        who + " mein " + n.grade() + " ke liye end-sem mein " + n.seeNeeded() + " out of " + n.seeMax() + " chahiye (" + internals + ").");
                 mood = Mood.MOTIVATE;
             }
             default -> {
                 String best = n.ladder().stream().filter(s -> !"NOT_REACHABLE".equals(s.status())).map(MarksService.LadderDto::grade).findFirst().orElse(null);
-                text = "Sach bolun? " + who + " mein " + n.grade() + " ab possible nahi hai (" + internals + ")."
-                        + (best == null ? " Pass hona bhi mushkil hai, faculty se baat kar." : " Best " + best + " aa sakta hai.");
+                text = t("Honestly? " + n.grade() + " isn't possible in " + who + " any more (" + internals + ").", "Sach bolun? " + who + " mein " + n.grade() + " ab possible nahi hai (" + internals + ").")
+                        + (best == null ? t(" Even passing is hard now, so talk to your faculty.", " Pass hona bhi mushkil hai, faculty se baat kar.") : t(" The best you can still get is " + best + ".", " Best " + best + " aa sakta hai."));
                 mood = Mood.HONEST;
             }
         }
@@ -533,14 +604,14 @@ public class RuleBasedChatEngine implements ChatEngine {
         String text;
         Mood mood = Mood.NEUTRAL;
         switch (p.status()) {
-            case "NOTHING_TO_PLAN" -> text = "Semester " + p.semester() + " mein koi credit wala course nahi dikh raha.";
+            case "NOTHING_TO_PLAN" -> text = t("I can't see any course with credits in semester " + p.semester() + ".", "Semester " + p.semester() + " mein koi credit wala course nahi dikh raha.");
             case "NOT_REACHABLE" -> {
-                text = "Sach bolun? Is sem " + what + " possible nahi hai. Max SGPA " + p.maxSgpa() + (p.maxCgpa() == null ? "" : ", max CGPA " + p.maxCgpa()) + ".";
+                text = t("Honestly? " + what + " isn't possible this sem. Max SGPA ", "Sach bolun? Is sem " + what + " possible nahi hai. Max SGPA ") + p.maxSgpa() + (p.maxCgpa() == null ? "" : ", max CGPA " + p.maxCgpa()) + ".";
                 mood = Mood.HONEST;
             }
-            case "SECURED" -> text = "Bas sab pass kar le, " + what + " already safe hai.";
+            case "SECURED" -> text = t("Just pass everything, " + what + " is already safe.", "Bas sab pass kar le, " + what + " already safe hai.");
             default -> {
-                text = what + " ke liye is sem " + p.requiredSgpa() + " SGPA chahiye. Sabse aasan raasta: " + p.subjects().stream()
+                text = t("For " + what + " you need " + p.requiredSgpa() + " SGPA this sem. Easiest way: ", what + " ke liye is sem " + p.requiredSgpa() + " SGPA chahiye. Sabse aasan raasta: ") + p.subjects().stream()
                         .filter(s -> !s.passFailOnly() && s.grade() != null && !s.finalResult()).limit(7)
                         .map(s -> (s.name() != null ? s.name() : s.code()) + " " + s.grade() + ("NEEDED".equals(s.status()) ? " (" + s.seeNeeded() + "/" + p.seeMax() + ")" : ""))
                         .collect(Collectors.joining(", ")) + ".";
@@ -550,8 +621,9 @@ public class RuleBasedChatEngine implements ChatEngine {
         return reply(text + schemeNote(p.schemeConfirmed()), mood, List.of("marks_plan"));
     }
 
-    private static String schemeNote(boolean confirmed) {
-        return confirmed ? " Ye estimate hai." : " Ye estimate hai, typical 50 + 50 scheme se. Apna scheme GPA page pe daal de.";
+    private String schemeNote(boolean confirmed) {
+        return confirmed ? t(" This is an estimate.", " Ye estimate hai.")
+                : t(" This is an estimate using a typical 50 + 50 scheme. Set yours on the GPA page.", " Ye estimate hai, typical 50 + 50 scheme se. Apna scheme GPA page pe daal de.");
     }
 
     private ChatReply gpa(long userId, String m) {
@@ -568,23 +640,24 @@ public class RuleBasedChatEngine implements ChatEngine {
         }
         GpaService.GpaDto g = tools.gpa(userId);
         if (g.cgpa() == null) {
-            return reply("Tere grades abhi mere paas nahi hain. Your data page pe grade card daal de.", Mood.NEUTRAL, List.of("gpa"));
+            return reply(t("I don't have your grades yet. Add your grade card on the Your data page.", "Tere grades abhi mere paas nahi hain. Your data page pe grade card daal de."), Mood.NEUTRAL, List.of("gpa"));
         }
         if (target != null) {
-            TargetResult t = tools.gpaTarget(userId, target, credits);
-            String text = !t.reachable() ? "Sach bolun? Ek sem mein " + target + " nahi hoga, " + t.requiredSgpa() + " SGPA chahiye. Do sem ka plan bana."
-                    : t.requiredSgpa().signum() <= 0 ? target + " toh already safe hai."
-                    : target + " ke liye next sem " + t.requiredSgpa() + " SGPA chahiye (" + credits + " credits maan ke).";
-            return reply(text, t.reachable() ? Mood.MOTIVATE : Mood.HONEST, List.of("gpa", "gpa_target"));
+            TargetResult goal = tools.gpaTarget(userId, target, credits);
+            String text = !goal.reachable() ? t("Honestly? " + target + " won't happen in one sem, it would need " + goal.requiredSgpa() + " SGPA. Plan it over two.", "Sach bolun? Ek sem mein " + target + " nahi hoga, " + goal.requiredSgpa() + " SGPA chahiye. Do sem ka plan bana.")
+                    : goal.requiredSgpa().signum() <= 0 ? t(target + " is already safe.", target + " toh already safe hai.")
+                    : t("For " + target + " you need " + goal.requiredSgpa() + " SGPA next sem (assuming " + credits + " credits).", target + " ke liye next sem " + goal.requiredSgpa() + " SGPA chahiye (" + credits + " credits maan ke).");
+            return reply(text, goal.reachable() ? Mood.MOTIVATE : Mood.HONEST, List.of("gpa", "gpa_target"));
         }
         if (has(m, "sgpa", "last")) {
             Optional<ChatReply> last = g.semesters().stream().filter(x -> x.sgpa() != null).reduce((a, b) -> b)
-                    .map(x -> reply("Sem " + x.sem() + " ka SGPA " + x.sgpa() + " tha.", Mood.NEUTRAL, List.of("gpa")));
+                    .map(x -> reply(t("Your sem " + x.sem() + " SGPA was " + x.sgpa() + ".", "Sem " + x.sem() + " ka SGPA " + x.sgpa() + " tha."), Mood.NEUTRAL, List.of("gpa")));
             if (last.isPresent()) {
                 return last.get();
             }
         }
-        return reply("Tera CGPA " + g.cgpa() + " hai.", Mood.NEUTRAL, List.of("gpa"), "8.5 ke liye kitna SGPA chahiye?");
+        return reply(t("Your CGPA is " + g.cgpa() + ".", "Tera CGPA " + g.cgpa() + " hai."), Mood.NEUTRAL, List.of("gpa"),
+                t("what SGPA do I need for 8.5?", "8.5 ke liye kitna SGPA chahiye?"));
     }
 
     // ---------------------------------------------------------------- check-in confirmations
@@ -621,13 +694,21 @@ public class RuleBasedChatEngine implements ChatEngine {
                 : has(m, "cancelled", "canceled", "cancel", "no class") ? CheckinStatus.CANCELLED : CheckinStatus.BUNKED;
         Optional<SubjectAttendance> subject = SubjectMatcher.match(m, s.subjects());
         if (subject.isEmpty()) {
-            return askWhichSubject(s, status == CheckinStatus.WENT ? "I went to " : status == CheckinStatus.CANCELLED ? "cancelled " : "I'm bunking ");
+            return askWhichSubject(s, switch (status) {
+                case WENT -> t("I went to ", "attend kar li ");
+                case CANCELLED -> t("class was cancelled: ", "cancel ho gayi ");
+                case BUNKED -> t("I'm bunking ", "bunk kar diya ");
+            });
         }
-        return confirm(userId, subject.get().subjectCode(), status, false);
+        return confirm(userId, subject.get().subjectCode(), status);
     }
 
     /** The answer with the button. The AI engine uses it too, so no reply can claim that a class is already saved. */
-    ChatReply confirm(long userId, String subjectCode, CheckinStatus status, boolean english) {
+    ChatReply confirm(long userId, String subjectCode, CheckinStatus status, boolean inEnglish) {
+        return in(inEnglish).confirm(userId, subjectCode, status);
+    }
+
+    private ChatReply confirm(long userId, String subjectCode, CheckinStatus status) {
         Offer o = offer(userId, subjectCode, status);
         if (o.action() == null) {
             return reply(english ? "That subject has no class today. For another day, mark it on the Attendance page."
@@ -655,7 +736,7 @@ public class RuleBasedChatEngine implements ChatEngine {
     }
 
     private ChatReply askWhichSubject(AttendanceSummary s, String prefix) {
-        return new ChatReply("Kaunsa subject?", mode(), Mood.NEUTRAL.wire(), List.of(), s.subjects().stream().limit(5).map(x -> prefix + shortName(x)).toList(), List.of(), null);
+        return new ChatReply(t("Which subject?", "Kaunsa subject?"), mode(), Mood.NEUTRAL.wire(), List.of(), s.subjects().stream().limit(5).map(x -> prefix + shortName(x)).toList(), List.of(), null);
     }
 
     // ---------------------------------------------------------------- the brief (GET /mate/brief)
@@ -735,11 +816,11 @@ public class RuleBasedChatEngine implements ChatEngine {
         return (p == Math.rint(p) ? String.valueOf(p.intValue()) : String.valueOf(p)) + "%";
     }
 
-    private static String due(long days) {
+    private String due(long days) {
         if (days < 0) {
-            return (-days) + " din late";
+            return (-days) + t(-days == 1 ? " day late" : " days late", " din late");
         }
-        return days == 0 ? "aaj" : days == 1 ? "kal" : days + " din mein";
+        return days == 0 ? t("today", "aaj") : days == 1 ? t("tomorrow", "kal") : t("in " + days + " days", days + " din mein");
     }
 
     private static String room(ClassItem c) {

@@ -35,7 +35,7 @@ public class ChatService {
     }
 
     public ChatReply chat(long userId, String message, List<Turn> history) {
-        return withPendingNote(userId, answer(userId, message, history));
+        return withPendingNote(userId, answer(userId, message, history), Lang.of(message, history).english());
     }
 
     private ChatReply answer(long userId, String message, List<Turn> history) {
@@ -61,12 +61,12 @@ public class ChatService {
     }
 
     /** Unmarked classes make the percentages slightly old: said in a small line, and only under attendance answers. */
-    private ChatReply withPendingNote(long userId, ChatReply r) {
+    private ChatReply withPendingNote(long userId, ChatReply r, boolean english) {
         if (r.toolsUsed().stream().noneMatch(ATTENDANCE_TOOLS::contains)) {
             return r;
         }
         int n = tools.pendingCheckins(userId).size();
-        return n == 0 ? r : r.withNote(n + (n == 1 ? " class" : " classes") + " abhi mark nahi hui, isliye number thoda badal sakta hai.");
+        return n == 0 ? r : r.withNote(n + (n == 1 ? " class" : " classes") + (english ? " not marked yet, so this number may change a little." : " abhi mark nahi hui, isliye number thoda badal sakta hai."));
     }
 
     /** The AI could not give a usable answer. The message is safe to log. */

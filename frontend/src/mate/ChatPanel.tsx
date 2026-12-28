@@ -11,8 +11,8 @@ type Line =
   | { who: 'mate'; text: string; reply: ChatReply }
   | { who: 'note'; text: string; retry?: string }
 
-const OPENERS = ['Haan bol, kya scene hai?', 'Aa gaya tu. Bol, kya chal raha hai?', 'Bol yaar, kya help chahiye?', 'Haan bhai, sun raha hoon.']
-const STARTERS = ['kal bunk kar sakta hoon?', 'is week kya due hai?', 'mera CGPA kitna hai?']
+const OPENERS = ["Hey! What's up?", 'Hey, what do you need?', "Hi! How's it going?"]
+const STARTERS = ['can I bunk tomorrow?', "what's due this week?", 'mera CGPA kitna hai?']
 /** Tool names from the contract, in words a student uses. */
 const SOURCE: Record<string, string> = {
   attendance_summary: 'attendance', safe_to_skip: 'attendance', what_if: 'attendance', attendance_history: 'attendance', pending_checkins: 'attendance',

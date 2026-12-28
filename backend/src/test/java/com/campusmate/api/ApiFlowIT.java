@@ -189,7 +189,7 @@ class ApiFlowIT {
         loadSample(a);
         JsonNode r = chat(a, "{\"message\":\"can I bunk dbms?\"}");
         assertThat(r.path("reply").asText()).contains("DBMS").contains("%");
-        assertThat(r.path("note").asText()).contains("mark nahi hui");
+        assertThat(r.path("note").asText()).contains("not marked yet");
         JsonNode hi = chat(a, "{\"message\":\"whats up\"}");
         assertThat(hi.path("toolsUsed")).isEmpty();
         assertThat(hi.path("note").isNull()).isTrue();

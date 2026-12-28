@@ -12,6 +12,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.campusmate.planner.domain.SkipPlanner.PlannerResult;
+import com.campusmate.planner.domain.SkipPlanner.SubjectBudget;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -22,6 +24,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -48,6 +51,12 @@ import org.springframework.stereotype.Component;
 public class LlmChatEngine implements ChatEngine {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LlmChatEngine.class);
+    /** "hasSpareBunks", "safe_to_skip": names of ours that no student should read. */
+    private static final Pattern INTERNAL = Pattern.compile("\\b[a-z]+(?:[A-Z][a-z]+)+\\b|\\b[a-z]+_[a-z_]+\\b");
+    private static final Map<Lang, String> LANGUAGE = Map.of(
+            Lang.ENGLISH, "The student writes in English. Reply only in casual, friendly English: no Hindi words at all, whatever language earlier messages used.",
+            Lang.HINGLISH, "The student writes Hindi in Roman letters. Reply the same way, mostly in simple Hindi words. Keep English only for words students always use in English (attendance, class, bunk, exam, CGPA).",
+            Lang.HINDI, "The student writes in Hindi script. Reply in simple Hindi in Devanagari; subject names and digits stay as they are.");
     private static final int MAX_TOOL_ROUNDS = 4;
     private static final long TOTAL_MILLIS = 28_000;
     private static final int MAX_WAIT_SECONDS = 8;
@@ -97,12 +106,15 @@ public class LlmChatEngine implements ChatEngine {
         ArrayNode messages = json.createArrayNode();
         messages.add(msg("system", persona + situation(subjects)));
         history.forEach(t -> messages.add(msg(t.fromStudent() ? "user" : "assistant", t.text())));
+        Lang lang = Lang.of(message, history);
+        messages.add(msg("system", LANGUAGE.get(lang))); // right before the question, so older messages in another language don't win
         messages.add(msg("user", message));
 
         Set<String> used = new LinkedHashSet<>();
         List<Action> actions = new ArrayList<>();
         Mood mood = Mood.NEUTRAL;
         boolean rewritten = false;
+        boolean translated = false;
         for (int round = 0; round <= MAX_TOOL_ROUNDS + 1; round++) {
             JsonNode answer = ask(messages, round < MAX_TOOL_ROUNDS, until);
             JsonNode calls = answer.path("tool_calls");
@@ -112,14 +124,21 @@ public class LlmChatEngine implements ChatEngine {
                     throw new AiUnavailable("empty AI reply");
                 }
                 Set<String> bad = check.unsupported(text);
+                boolean wrongLanguage = lang.mismatch(text);
+                if (bad.isEmpty() && !translated && !rewritten && (wrongLanguage || INTERNAL.matcher(text).find())) {
+                    translated = true; // asked once; an awkward reply is still better than none
+                    messages.add(msg("assistant", text));
+                    messages.add(msg("user", "(App check, not the student: " + (wrongLanguage ? "wrong language. " : "an internal field name is in your reply; use plain words. ") + LANGUAGE.get(lang) + " Say the same again, with the same numbers. Do not mention this check.)"));
+                    continue;
+                }
                 if (bad.isEmpty()) {
                     if (!message.toLowerCase(Locale.ROOT).contains("code")) {
                         text = withNames(text, subjects);
                     }
                     if (!actions.isEmpty()) {
-                        text += "\nNeeche tap karega tabhi save hoga.";
+                        text += lang.english() ? "\nTap below to save it." : "\nNeeche tap karega tabhi save hoga.";
                     }
-                    return new ChatReply(text, mode(), mood.wire(), List.copyOf(used), suggestions(used), List.copyOf(actions), null);
+                    return new ChatReply(text, mode(), mood.wire(), List.copyOf(used), suggestions(used, lang.english()), List.copyOf(actions), null);
                 }
                 if (rewritten) {
                     throw new AiUnavailable("numbers not in the tool results, twice");
@@ -131,9 +150,15 @@ public class LlmChatEngine implements ChatEngine {
                 continue;
             }
             if (calls.size() == 1 && "offer_checkin".equals(calls.path(0).path("function").path("name").asText())) {
-                Optional<ChatReply> button = button(userId, parseArgs(calls.path(0).path("function").path("arguments").asText("{}")), subjects);
+                Optional<ChatReply> button = button(userId, parseArgs(calls.path(0).path("function").path("arguments").asText("{}")), subjects, lang.english());
                 if (button.isPresent()) {
                     return button.get();
+                }
+            }
+            if (calls.size() == 1 && used.isEmpty() && "days_off".equals(calls.path(0).path("function").path("name").asText())) {
+                Optional<ChatReply> day = oneDay(userId, parseArgs(calls.path(0).path("function").path("arguments").asText("{}")), lang.english());
+                if (day.isPresent()) {
+                    return day.get();
                 }
             }
             ObjectNode turn = json.createObjectNode(); // only the fields the API needs back
@@ -173,30 +198,44 @@ public class LlmChatEngine implements ChatEngine {
     }
 
     /** At most two short follow-ups that fit the answer; none after small talk. */
-    private static List<String> suggestions(Set<String> used) {
+    private static List<String> suggestions(Set<String> used, boolean english) {
         if (used.isEmpty() || used.contains("offer_checkin")) {
             return List.of();
         }
         String first = used.iterator().next();
         return switch (first) {
-            case "gpa", "gpa_target" -> List.of("8.5 ke liye kitna SGPA chahiye?");
-            case "marks_needed", "marks_plan" -> List.of("mera CGPA kitna hai?");
-            case "deadlines", "upcoming_exams" -> List.of("next exam kab hai?", "is week kya due hai?");
-            case "days_off", "holidays" -> List.of("kahan bunk ki jagah hai?");
-            case "today_classes", "week_timetable", "timetable_day" -> List.of("aaj kya bunk kar sakte hain?");
-            default -> List.of("kal bunk kar sakte hain?", "kaunsa subject risk pe hai?");
+            case "gpa", "gpa_target" -> List.of(english ? "what SGPA do I need for 8.5?" : "8.5 ke liye kitna SGPA chahiye?");
+            case "marks_needed", "marks_plan" -> List.of(english ? "what's my CGPA?" : "mera CGPA kitna hai?");
+            case "deadlines", "upcoming_exams" -> english ? List.of("when is my next exam?", "what's due this week?") : List.of("next exam kab hai?", "is week kya due hai?");
+            case "days_off", "holidays" -> List.of(english ? "where can I bunk?" : "kahan bunk ki jagah hai?");
+            case "today_classes", "week_timetable", "timetable_day" -> List.of(english ? "what can I bunk today?" : "aaj kya bunk kar sakte hain?");
+            default -> english ? List.of("can I bunk tomorrow?", "which subject is at risk?") : List.of("kal bunk kar sakte hain?", "kaunsa subject risk pe hai?");
         };
     }
 
     /** The usual case, one class: Java words the reply itself, so it can never sound as if the class is already saved. */
-    private Optional<ChatReply> button(long userId, JsonNode args, List<SubjectInfo> subjects) {
+    private Optional<ChatReply> button(long userId, JsonNode args, List<SubjectInfo> subjects, boolean english) {
         String code = args.path("subjectCode").asText("");
         String status = args.path("status").asText("").toUpperCase(Locale.ROOT);
         if (subjects.stream().noneMatch(s -> s.code().equalsIgnoreCase(code)) || !Set.of("WENT", "BUNKED", "CANCELLED").contains(status)) {
             return Optional.empty();
         }
-        ChatReply r = rules.confirm(userId, code, CheckinStatus.valueOf(status), args.path("english").asBoolean(false));
+        ChatReply r = rules.confirm(userId, code, CheckinStatus.valueOf(status), english);
         return Optional.of(new ChatReply(r.reply(), mode(), r.mood(), List.of("offer_checkin"), List.of(), r.actions(), null));
+    }
+
+    /** One day: Java's own yes or no. Empty for a range, a bad date or missing data, which the AI then handles. */
+    private Optional<ChatReply> oneDay(long userId, JsonNode args, boolean english) {
+        String from = args.path("from").asText(""), to = args.path("to").asText("");
+        if (!from.equals(to)) {
+            return Optional.empty();
+        }
+        try {
+            ChatReply r = rules.day(userId, LocalDate.parse(from), english);
+            return Optional.of(new ChatReply(r.reply(), mode(), r.mood(), r.toolsUsed(), suggestions(Set.of("days_off"), english), List.of(), null));
+        } catch (java.time.format.DateTimeParseException | CampusMateException e) {
+            return Optional.empty();
+        }
     }
 
     /** Prepares the button only. The class is marked when the student taps it. */
@@ -285,7 +324,38 @@ public class LlmChatEngine implements ChatEngine {
     }
 
     private Object daysOff(long userId, LocalDate from, LocalDate to) {
-        return to.isAfter(from.plusDays(31)) ? Map.of("error", "At most 31 days at a time.") : tools.daysOff(userId, from, to);
+        return to.isAfter(from.plusDays(31)) ? Map.of("error", "At most 31 days at a time.") : daysView(tools.daysOff(userId, from, to), tools.subjects(userId));
+    }
+
+    record DayClass(String subjectCode, String subjectName, LocalTime start, Integer spareBunks) {
+    }
+
+    record DayView(LocalDate date, String wholeDayOff, List<DayClass> dontSkip, List<DayClass> hasSpareBunks) {
+    }
+
+    record DaysView(LocalDate from, LocalDate to, int requiredPercent, List<LocalDate> fullDaysOff, List<DayView> days, String note) {
+    }
+
+    /**
+     * The planner marks every class ATTEND on a day that cannot be completely free, also those with bunks to spare. The AI read
+     * that as "attend all three", so Java sorts the classes here. The figures are the planner's own.
+     */
+    static DaysView daysView(PlannerResult plan, List<SubjectInfo> subjects) {
+        Map<String, String> names = subjects.stream().collect(Collectors.toMap(SubjectInfo::code, s -> s.name() == null ? s.code() : s.name(), (a, b) -> a));
+        Map<String, Integer> spare = plan.perSubject().stream().collect(Collectors.toMap(SubjectBudget::subjectCode, SubjectBudget::remainingBudget, (a, b) -> a));
+        List<DayView> days = plan.days().stream().map(d -> {
+            boolean off = plan.fullDaysOff().contains(d.date());
+            List<DayClass> stay = new ArrayList<>(), free = new ArrayList<>();
+            d.classes().forEach(c -> {
+                int left = spare.getOrDefault(c.subjectCode(), 0);
+                boolean skippable = off || left > 0;
+                (skippable ? free : stay).add(new DayClass(c.subjectCode(), names.getOrDefault(c.subjectCode(), c.subjectCode()), c.start(), off || !skippable ? null : left));
+            });
+            return new DayView(d.date(), off ? "YES" : "NO, only some classes", stay, free);
+        }).toList();
+        boolean few = days.size() <= 2; // for a longer range the full days off are the answer; the rest only confuses
+        return new DaysView(plan.from(), plan.to(), plan.requiredPercent(), plan.fullDaysOff(), few ? days : List.of(),
+                days.isEmpty() ? "No classes in this range." : few ? "Say yes only if wholeDayOff is YES." : "Every other class day has at least one class not to skip. Ask for one date to see which.");
     }
 
     /** The main model first, then the backup model when the main one is busy, slow or answers badly. */
@@ -370,7 +440,7 @@ public class LlmChatEngine implements ChatEngine {
         list.add(tool("safe_to_skip", "One subject's attendance and how many classes can be skipped.", params("subjectCode", "string")));
         list.add(tool("what_if", "Attendance after attending or missing more classes.",
                 params("subjectCode", "string", "attendNext", "integer", "missNext", "integer")));
-        list.add(tool("days_off", "Which days in a range can be taken fully off, and per class SKIP_OK or ATTEND. Same from and to for one day. At most 31 days.", params("from", "string", "to", "string")));
+        list.add(tool("days_off", "Which days in a range can be taken fully off, and for each day the classes not to skip and those with spare bunks. Same from and to for one day. At most 31 days.", params("from", "string", "to", "string")));
         list.add(tool("today_classes", "Today's classes with NOW/NEXT/DONE/LATER.", null));
         list.add(tool("week_timetable", "The weekly timetable.", null));
         list.add(tool("deadlines", "Deadlines due within N days.", params("days", "integer")));
@@ -386,9 +456,9 @@ public class LlmChatEngine implements ChatEngine {
         list.add(tool("attendance_history", "The last classes marked one by one, with dates. subjectCode may be empty for all.", params("subjectCode", "string")));
         list.add(tool("holidays", "Coming holidays.", null));
         list.add(tool("my_rules", "The attendance percent they must keep.", null));
-        ObjectNode offer = params("subjectCode", "string", "status", "string", "english", "boolean");
+        ObjectNode offer = params("subjectCode", "string", "status", "string");
         ((ObjectNode) offer.path("properties").path("status")).putArray("enum").add("WENT").add("BUNKED").add("CANCELLED");
-        list.add(tool("offer_checkin", "Show a button to mark today's class. Only when the student says they went, bunked, are bunking, or it was cancelled. english = true only when they wrote in English.", offer));
+        list.add(tool("offer_checkin", "Show a button to mark today's class. Only when the student says they went, bunked, are bunking, or it was cancelled.", offer));
         return list;
     }
 

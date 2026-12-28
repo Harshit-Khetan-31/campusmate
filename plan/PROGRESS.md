@@ -103,5 +103,9 @@
 - `NumberCheck` stops any number, date or time Java did not return, also a number said about the wrong subject. Basic mode (no key, AI busy, daily limit) rewritten in Hinglish with typo tolerance.
 - Checked: `scripts/check.sh` passes (205 tests, 0 skipped, throwaway Postgres); chat screen driven at 1366 and 375 px; no wrong number seen in about 40 real-AI messages. Not checked: 150 messages on the real AI, a real phone.
 - Measured Groq limits on this key: 100 requests a day and 8,000 tokens a minute per model, shared by all students. A data question uses about 2 requests. Per-student limit: 20 AI messages a day (`CHAT_DAILY_PER_STUDENT`).
-- Frontend is live. **The backend on Render had not switched to 12b05ca / ac9e3b2 about 40 minutes after the push** (same commit builds and starts locally in Docker with 512 MB). Student to check Render: Events and Logs, then Manual Deploy > Deploy latest commit. After that ask the live Mate "whats up" and "whats my attendace in DST".
+- Live on Render since the manual deploy on 2026-12-28 (the first try timed out on the health check although the app had started; the retry worked).
 - Next: U2 (add, edit, delete deadlines and exams), then the rest of U3.
+## Done 2026-12-28 (Mate answers in the student's language)
+- `Lang` decides English, Hinglish or Hindi script from the message (short messages follow the chat, "reply in English" wins). The AI is told the language with every question and gets one rewrite if it answers in another. Basic mode has every reply in English and Hinglish.
+- Fixed on the way: the AI misread the day planner ("attend all three", once even "skip" for a class that must not be skipped). Java now words single-day answers itself.
+- Checked: `scripts/check.sh` passes (216 tests, 0 skipped), about 30 real-AI messages, chat screen at 1366 and 375 px in basic mode.
