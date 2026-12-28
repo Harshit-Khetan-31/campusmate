@@ -13,3 +13,4 @@
 - The number guard accepted "2 bunks" because a list of 2 subjects also counted as proof of a 2. Rule: a list length proves only a count, never bunks or percentages.
 - A local check talked to an old copy of the server that was still running after `timeout` ended Maven. Rule: stop the Java process itself, then check.
 - The AI turned "don't skip" into "Skip": all numbers were right, so the number check passed. Rule: when a flipped word would be harmful advice (can I skip this day, is this saved), Java writes the sentence. Tool results for the AI must also say what they mean, not need interpreting.
+- Mate was only tested on the sample account, which has every kind of data, so "results but no internal marks" was never seen. Rule: test each question also on an account with only part of the data.

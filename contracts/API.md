@@ -107,6 +107,7 @@ Mate answers in the language of the student's message (English, Hinglish, or Hin
 ## Chat tools (the only things the AI may call)
 `attendance_summary()`, `safe_to_skip(subjectCode)`, `what_if(subjectCode, attendNext, missNext)`,
 `days_off(from,to)`, `today_classes()`, `week_timetable()`, `deadlines(days)`, `upcoming_exams()`, `gpa()`,
+`cgpa_goal(targetCgpa)` (from results alone: the average SGPA for the rest of the degree; with internal marks for the running semester: exam marks per subject),
 `gpa_target(targetCgpa,nextSemCredits)`, `marks_needed(subjectCode,grade)`, `marks_plan(targetCgpa|targetSgpa)`, `pending_checkins()`,
 `timetable_day(date)`, `attendance_history(subjectCode?)`, `holidays()`, `my_rules()`, `offer_checkin(subjectCode, status)` (only prepares the
 confirm button for today's class; nothing is saved until the student taps it).

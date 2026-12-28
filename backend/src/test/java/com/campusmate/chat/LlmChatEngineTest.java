@@ -189,6 +189,18 @@ class LlmChatEngineTest {
     }
 
     @Test
+    void aCgpaGoalNeverAsksForInternalMarks() {
+        when(tools.gpa(anyLong())).thenReturn(new com.campusmate.gpa.GpaService.GpaDto(List.of(), new java.math.BigDecimal("9.62"), 40, null, null, null));
+        when(tools.degreePlan(anyLong(), any())).thenReturn(new com.campusmate.gpa.GpaService.DegreeDto("SECURED", new java.math.BigDecimal("9.5"), new java.math.BigDecimal("9.62"),
+                java.math.BigDecimal.ZERO, null, null, 20, 20, 8, List.of(), new com.campusmate.gpa.GpaService.NextSemDto(8, 20, java.math.BigDecimal.ZERO, true)));
+        for (String tool : List.of("cgpa_goal", "marks_plan")) {
+            script.add(calls(tool, "{\"targetCgpa\":9.5}"));
+            assertThat(mate.reply(1L, "what should I do to maintain a cgpa of 9.5", List.of()).reply()).startsWith("You're at 9.62 now. Just pass everything");
+        }
+        assertThat(LlmChatEngine.clean("Error: marks nahi mile.")).isEqualTo("marks nahi mile.");
+    }
+
+    @Test
     void theAiIsToldTheLanguageAndGetsOneChanceToFixIt() {
         script.addAll(List.of(says("Bas badhiya yaar, tu bata kya haal hai?"), says("All good, you?")));
         assertThat(mate.reply(1L, "how are you doing today?", List.of(new Turn("me", "kya haal hai"))).reply()).isEqualTo("All good, you?");

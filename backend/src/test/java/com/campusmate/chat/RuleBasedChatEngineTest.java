@@ -22,6 +22,7 @@ import com.campusmate.chat.ChatDtos.ChatReply;
 import com.campusmate.chat.ChatDtos.Turn;
 import com.campusmate.deadline.DeadlineService.DeadlineDto;
 import com.campusmate.gpa.MarksService.LadderDto;
+import com.campusmate.gpa.GpaService;
 import com.campusmate.gpa.MarksService.MarkDto;
 import com.campusmate.gpa.MarksService.MarksDto;
 import com.campusmate.gpa.MarksService.MarksPlanDto;
@@ -299,6 +300,36 @@ class RuleBasedChatEngineTest {
         ChatReply g = ask("what SGPA do I need for 8.5?");
         assertThat(g.toolsUsed()).contains("gpa").doesNotContain("marks_needed", "marks_plan");
     }
+    /** Results added, internal marks not: the student's "maintain a cgpa of 9.5". */
+    private void onlyResults(String cgpa, String status, String required, String next, boolean nextReachable) {
+        when(tools.marks(anyLong())).thenReturn(new MarksDto(List.of(), null));
+        org.mockito.Mockito.doThrow(new com.campusmate.common.CampusMateException(com.campusmate.common.ErrorCode.NO_DATA, "no marks")).when(tools).marksPlan(anyLong(), any(), any());
+        when(tools.gpa(anyLong())).thenReturn(new GpaService.GpaDto(List.of(), new BigDecimal(cgpa), 40, null, null, null));
+        GpaService.FutureDto f = new GpaService.FutureDto(3, 20, new BigDecimal(required), new BigDecimal("9.50"));
+        when(tools.degreePlan(1L, new BigDecimal("9.5"))).thenReturn(new GpaService.DegreeDto(status, new BigDecimal("9.5"), new BigDecimal(cgpa), new BigDecimal(required),
+                new BigDecimal("9.40"), new BigDecimal("5.10"), 120, 20, 8, List.of(f, f, f, f, f, f), new GpaService.NextSemDto(3, 20, new BigDecimal(next), nextReachable)));
+    }
+
+    @Test
+    void aCgpaGoalIsAnsweredFromResultsAlone() {
+        onlyResults("9.62", "REACHABLE", "9.46", "9.26", true);
+        assertThat(ask("okh so what should i do maintain a cgpa of 9.5").reply()).startsWith("You're at 9.62 now. To stay at 9.5, average at least 9.46 SGPA over the remaining 6 sems. "
+                + "For sem 3 alone, 9.26 or more keeps you there.").contains("estimate").doesNotContain("haven't").doesNotContain("Error");
+        assertThat(ask("9.5 cgpa maintain kaise karu").reply()).startsWith("Abhi tera CGPA 9.62 hai. 9.5 maintain karne ke liye baaki 6 sems mein average 9.46 SGPA chahiye.");
+        onlyResults("9.10", "REACHABLE", "9.64", "10.30", false);
+        assertThat(ask("what marks do I need for 9.5 cgpa?").reply()).contains("To finish at 9.5").contains("9.64").contains("One sem alone won't be enough").doesNotContain("10.30");
+        onlyResults("7.00", "NOT_REACHABLE", "10.75", "17.00", false);
+        ChatReply no = ask("how do I get a cgpa of 9.5");
+        assertThat(no.reply()).contains("isn't possible").contains("9.40").doesNotContain("10.75");
+        assertThat(no.mood()).isEqualTo("honest");
+    }
+
+    @Test
+    void aCgpaGoalWithoutResultsAsksForThem() {
+        when(tools.gpa(anyLong())).thenReturn(new GpaService.GpaDto(List.of(), null, 0, null, null, null));
+        assertThat(ask("how do I get 9.5 cgpa").reply()).contains("don't have your grades");
+    }
+
     // ---------------------------------------------------------------- the college's attendance bands
 
     @Test

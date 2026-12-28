@@ -90,6 +90,9 @@ public class StudentTools {
         return gpa.target(userId, targetCgpa, nextSemCredits);
     }
 
+    /** The rest of the degree for a target CGPA. Needs only the results (grades), no internal marks. */
+    public GpaService.DegreeDto degreePlan(long userId, BigDecimal targetCgpa) { return gpa.degreePlan(userId, targetCgpa); }
+
     /** SEE marks needed in one subject (current semester) for a grade. */
     public MarksService.NeededDto marksNeeded(long userId, String subjectCode, String grade) {
         return marks.needed(userId, null, subjectCode, grade);

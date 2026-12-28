@@ -211,7 +211,7 @@ public class MarksService {
     private int requireLatest(long userId) {
         Integer latest = list(userId).latestSemester();
         if (latest == null) {
-            throw new CampusMateException(ErrorCode.NO_DATA, "You have not added any marks yet. Add them on the Your data page.");
+            throw new CampusMateException(ErrorCode.NO_DATA, "For exam marks I need your internal (CIE) marks of this semester. They are separate from your results; add them on the Your data page.");
         }
         return latest;
     }

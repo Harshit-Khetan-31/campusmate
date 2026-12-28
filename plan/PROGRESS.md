@@ -109,3 +109,6 @@
 - `Lang` decides English, Hinglish or Hindi script from the message (short messages follow the chat, "reply in English" wins). The AI is told the language with every question and gets one rewrite if it answers in another. Basic mode has every reply in English and Hinglish.
 - Fixed on the way: the AI misread the day planner ("attend all three", once even "skip" for a class that must not be skipped). Java now words single-day answers itself.
 - Checked: `scripts/check.sh` passes (216 tests, 0 skipped), about 30 real-AI messages, chat screen at 1366 and 375 px in basic mode.
+## Done 2026-12-28 (Mate: CGPA goals from results alone; pushed, needs a manual deploy on Render)
+- Reported by the student: "maintain a cgpa of 9.5" answered "You have not added any marks yet" although the results were there. Mate used the internal-marks planner for every CGPA goal. New tool `cgpa_goal`: with internal marks of a running semester it gives exam marks per subject, otherwise the average SGPA for the rest of the degree from the results (`GpaService.degreePlan`, unchanged). Java words the answer in both modes.
+- Checked: `scripts/check.sh` passes (219 tests, 0 skipped); real AI on fresh local accounts that have only results (9.75 and 7.50 CGPA); one figure confirmed by hand.

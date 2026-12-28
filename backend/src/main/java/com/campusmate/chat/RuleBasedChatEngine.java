@@ -543,8 +543,7 @@ public class RuleBasedChatEngine implements ChatEngine {
         }
         if (planAsked && !gradeAsked) {
             boolean sgpa = raw.contains("sgpa");
-            MarksService.MarksPlanDto p = tools.marksPlan(userId, sgpa ? null : target, sgpa ? target : null);
-            return Optional.of(marksPlanReply(p, target, sgpa));
+            return Optional.of(sgpa ? marksPlanReply(tools.marksPlan(userId, null, target), target, true) : goal(userId, target));
         }
         String code = findMarksSubject(userId, raw);
         if (code == null) {
@@ -629,7 +628,7 @@ public class RuleBasedChatEngine implements ChatEngine {
     private ChatReply gpa(long userId, String m) {
         Matcher num = NUMBER.matcher(m);
         BigDecimal target = null;
-        int credits = 20;
+        Integer credits = null;
         while (num.find()) {
             BigDecimal v = new BigDecimal(num.group(1));
             if (m.startsWith(" credit", num.end()) || m.startsWith("credit", num.end())) {
@@ -641,6 +640,9 @@ public class RuleBasedChatEngine implements ChatEngine {
         GpaService.GpaDto g = tools.gpa(userId);
         if (g.cgpa() == null) {
             return reply(t("I don't have your grades yet. Add your grade card on the Your data page.", "Tere grades abhi mere paas nahi hain. Your data page pe grade card daal de."), Mood.NEUTRAL, List.of("gpa"));
+        }
+        if (target != null && credits == null) {
+            return goal(userId, target);
         }
         if (target != null) {
             TargetResult goal = tools.gpaTarget(userId, target, credits);
@@ -658,6 +660,70 @@ public class RuleBasedChatEngine implements ChatEngine {
         }
         return reply(t("Your CGPA is " + g.cgpa() + ".", "Tera CGPA " + g.cgpa() + " hai."), Mood.NEUTRAL, List.of("gpa"),
                 t("what SGPA do I need for 8.5?", "8.5 ke liye kitna SGPA chahiye?"));
+    }
+
+    /** "How do I keep a CGPA of 9.5?" Used by both engines. */
+    ChatReply goal(long userId, BigDecimal target, boolean inEnglish) {
+        return in(inEnglish).goal(userId, target);
+    }
+
+    /**
+     * With internal marks for a running semester: the exam marks per subject. Otherwise from the results alone: the average
+     * SGPA for the rest of the degree. Results without internal marks are normal and never an error.
+     */
+    private ChatReply goal(long userId, BigDecimal target) {
+        if (runningSemesterHasMarks(userId)) {
+            try {
+                return marksPlanReply(tools.marksPlan(userId, target, null), target, false);
+            } catch (CampusMateException e) {
+                // for example marks out of another maximum than the grading scheme: the results still give an answer
+            }
+        }
+        if (tools.gpa(userId).cgpa() == null) {
+            return reply(t("I don't have your results yet. Add your grade card on the Your data page and I'll work it out.",
+                    "Tere results abhi mere paas nahi hain. Your data page pe grade card daal de, phir bata dunga."), Mood.NEUTRAL, List.of("gpa"));
+        }
+        GpaService.DegreeDto d = tools.degreePlan(userId, target);
+        GpaService.NextSemDto next = d.nextSem();
+        int sems = d.semesters().size();
+        String goal = target.stripTrailingZeros().toPlainString();
+        String now = t("You're at " + d.currentCgpa() + " now. ", "Abhi tera CGPA " + d.currentCgpa() + " hai. ");
+        String over = t(sems == 1 ? "in your last sem" : "over the remaining " + sems + " sems", sems == 1 ? "last sem mein" : "baaki " + sems + " sems mein");
+        boolean there = d.currentCgpa().compareTo(target) >= 0;
+        String text;
+        Mood mood = Mood.MOTIVATE;
+        switch (d.status()) {
+            case "SECURED" -> {
+                text = now + t("Just pass everything and you'll finish at " + goal + " or more.", "Bas sab pass kar le, end mein " + goal + " ya upar hi rahega.");
+                mood = Mood.CHILL;
+            }
+            case "NOT_REACHABLE" -> {
+                text = now + t("Honestly, finishing at " + goal + " isn't possible any more. The most you can reach is " + d.maxCgpa() + ".",
+                        "Sach bolun toh end mein " + goal + " ab possible nahi hai. Max " + d.maxCgpa() + " ho sakta hai.");
+                mood = Mood.HONEST;
+            }
+            default -> {
+                text = now + t((there ? "To stay at " : "To finish at ") + goal + ", average at least " + d.requiredSgpa() + " SGPA " + over + ".",
+                        goal + (there ? " maintain karne ke liye " : " tak pahunchne ke liye ") + over + " average " + d.requiredSgpa() + " SGPA chahiye.");
+                if (sems > 1 && next.reachable() && next.requiredSgpa().signum() > 0) {
+                    text += t(" For sem " + next.sem() + " alone, " + next.requiredSgpa() + (there ? " or more keeps you there." : " would already get you there."),
+                            " Sirf sem " + next.sem() + " mein " + next.requiredSgpa() + (there ? " ya upar laya toh bana rahega." : " laya toh wahin pahunch jayega."));
+                } else if (sems > 1 && !next.reachable()) {
+                    text += t(" One sem alone won't be enough.", " Ek sem mein nahi hoga, dheere dheere banega.");
+                }
+            }
+        }
+        text += t(" This is an estimate with " + d.plannedCredits() + " credits a sem.", " Ye estimate hai, har sem " + d.plannedCredits() + " credits maan ke.");
+        if ("REACHABLE".equals(d.status())) {
+            text += t("\nWant marks per subject? Add this sem's internals on the Your data page.", "\nSubject wise marks chahiye toh is sem ke internals Your data page pe daal de.");
+        }
+        return reply(text, mood, List.of("gpa", "cgpa_goal"));
+    }
+
+    private boolean runningSemesterHasMarks(long userId) {
+        MarksService.MarksDto m = tools.marks(userId);
+        return m != null && m.semesters().stream().flatMap(x -> x.subjects().stream())
+                .anyMatch(x -> x.credits() > 0 && (x.grade() == null || x.grade().isBlank()));
     }
 
     // ---------------------------------------------------------------- check-in confirmations

@@ -161,6 +161,12 @@ public class LlmChatEngine implements ChatEngine {
                     return day.get();
                 }
             }
+            if (calls.size() == 1 && Set.of("gpa").containsAll(used)) {
+                Optional<ChatReply> goal = goal(userId, calls.path(0).path("function"), lang.english());
+                if (goal.isPresent()) {
+                    return goal.get();
+                }
+            }
             ObjectNode turn = json.createObjectNode(); // only the fields the API needs back
             turn.put("role", "assistant");
             turn.set("tool_calls", calls);
@@ -222,6 +228,21 @@ public class LlmChatEngine implements ChatEngine {
         }
         ChatReply r = rules.confirm(userId, code, CheckinStatus.valueOf(status), english);
         return Optional.of(new ChatReply(r.reply(), mode(), r.mood(), List.of("offer_checkin"), List.of(), r.actions(), null));
+    }
+
+    /** A target CGPA: Java picks the right plan for the data there is, and words it. */
+    private Optional<ChatReply> goal(long userId, JsonNode function, boolean english) {
+        JsonNode args = parseArgs(function.path("arguments").asText("{}"));
+        String name = function.path("name").asText();
+        if (!"cgpa_goal".equals(name) && !("marks_plan".equals(name) && args.hasNonNull("targetCgpa"))) {
+            return Optional.empty();
+        }
+        try {
+            ChatReply r = rules.goal(userId, new BigDecimal(args.path("targetCgpa").asText("")), english);
+            return Optional.of(new ChatReply(r.reply(), mode(), r.mood(), r.toolsUsed(), List.of(), List.of(), null));
+        } catch (NumberFormatException | CampusMateException e) {
+            return Optional.empty(); // the tool call below tells the AI what is wrong
+        }
     }
 
     /** One day: Java's own yes or no. Empty for a range, a bad date or missing data, which the AI then handles. */
@@ -309,6 +330,7 @@ public class LlmChatEngine implements ChatEngine {
             case "deadlines" -> tools.deadlines(userId, clamp(a.path("days").asInt(14), 1, 365));
             case "upcoming_exams" -> tools.upcomingExams(userId);
             case "gpa" -> tools.gpa(userId);
+            case "cgpa_goal" -> tools.degreePlan(userId, new BigDecimal(a.path("targetCgpa").asText("0")));
             case "gpa_target" -> tools.gpaTarget(userId, new BigDecimal(a.path("targetCgpa").asText("0")), clamp(a.path("nextSemCredits").asInt(20), 1, 60));
             case "marks_needed" -> tools.marksNeeded(userId, a.path("subjectCode").asText(""), a.path("grade").asText(""));
             case "marks_plan" -> a.hasNonNull("targetSgpa")
@@ -446,11 +468,12 @@ public class LlmChatEngine implements ChatEngine {
         list.add(tool("deadlines", "Deadlines due within N days.", params("days", "integer")));
         list.add(tool("upcoming_exams", "Upcoming exams with days left.", null));
         list.add(tool("gpa", "SGPA per semester and CGPA.", null));
+        list.add(tool("cgpa_goal", "How to reach, keep or maintain a target CGPA. Use this for every CGPA goal.", params("targetCgpa", "number")));
         list.add(tool("gpa_target", "SGPA needed in the next semester for a target CGPA. Only if they give next semester's credits.", params("targetCgpa", "number", "nextSemCredits", "integer")));
         list.add(tool("marks_needed", "End-semester exam marks needed in one subject of the current semester for a grade (O, A+, A, B+, B, C, P), given the internal marks.",
                 params("subjectCode", "string", "grade", "string")));
-        list.add(tool("marks_plan", "Cheapest grade per subject this semester to reach a target. Use for \"I want 8.5 CGPA\"; give targetCgpa or SGPA (targetSgpa), with exam marks needed.",
-                optional("targetCgpa", "number", "targetSgpa", "number")));
+        list.add(tool("marks_plan", "Cheapest grade per subject this semester to reach a target SGPA, with exam marks needed.",
+                params("targetSgpa", "number")));
         list.add(tool("pending_checkins", "Past classes not yet marked as went/bunked/cancelled.", null));
         list.add(tool("timetable_day", "Classes on one date, and whether it is a holiday.", params("date", "string")));
         list.add(tool("attendance_history", "The last classes marked one by one, with dates. subjectCode may be empty for all.", params("subjectCode", "string")));
@@ -471,12 +494,6 @@ public class LlmChatEngine implements ChatEngine {
         t.put("type", "function");
         t.set("function", fn);
         return t;
-    }
-
-    private ObjectNode optional(String... nameType) {
-        ObjectNode p = params(nameType);
-        p.remove("required");
-        return p;
     }
 
     private ObjectNode params(String... nameType) {
@@ -535,7 +552,7 @@ public class LlmChatEngine implements ChatEngine {
 
     static String clean(String raw) {
         String text = oneDraft(raw);
-        return EMOJI.matcher(text).replaceAll("").replaceAll("\\*\\*|__|`", "").replaceAll("(?m)^#+\\s*", "")
+        return EMOJI.matcher(text).replaceAll("").replaceFirst("(?i)^\\s*error:\\s*", "").replaceAll("\\*\\*|__|`", "").replaceAll("(?m)^#+\\s*", "")
                 .replace('\u202F', ' ').replace('\u00A0', ' ').replace('\u2011', '-').replaceAll("[ \\t]{2,}", " ").replaceAll("\\n{3,}", "\n\n").trim();
     }
 

@@ -17,7 +17,7 @@ const STARTERS = ['can I bunk tomorrow?', "what's due this week?", 'mera CGPA ki
 const SOURCE: Record<string, string> = {
   attendance_summary: 'attendance', safe_to_skip: 'attendance', what_if: 'attendance', attendance_history: 'attendance', pending_checkins: 'attendance',
   days_off: 'attendance and timetable', today_classes: 'timetable', week_timetable: 'timetable', timetable_day: 'timetable', holidays: 'holiday list',
-  deadlines: 'deadlines', upcoming_exams: 'exams', gpa: 'grades', gpa_target: 'grades', marks_needed: 'marks', marks_plan: 'marks', my_rules: 'college rules',
+  deadlines: 'deadlines', upcoming_exams: 'exams', gpa: 'grades', gpa_target: 'grades', cgpa_goal: 'grades', marks_needed: 'marks', marks_plan: 'marks', my_rules: 'college rules',
 }
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
