@@ -1,6 +1,8 @@
 package com.campusmate.chat;
 
 import com.campusmate.attendance.AttendanceDtos.CheckinEntry;
+import com.campusmate.attendance.AttendanceDtos.Figures;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -26,11 +28,23 @@ public final class ChatDtos {
         }
     }
 
-    /** A confirm button. The frontend calls POST /checkin with {@code entry} only when the student taps it. */
-    public record Action(String label, String type, CheckinEntry entry) {
+    /**
+     * A confirm button; nothing is saved until the student taps it. CHECKIN: the frontend sends {@code entry} to POST /checkin.
+     * TOTALS: it sends {@code totals} to POST /attendance/totals.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Action(String label, String type, CheckinEntry entry, Totals totals) {
         static Action checkin(String label, CheckinEntry entry) {
-            return new Action(label, "CHECKIN", entry);
+            return new Action(label, "CHECKIN", entry, null);
         }
+
+        static Action totals(String label, Totals totals) {
+            return new Action(label, "TOTALS", null, totals);
+        }
+    }
+
+    /** was = the figures the student saw, null without attendance so far. */
+    public record Totals(String subjectCode, String subjectName, int attended, int total, boolean adjust, Figures was) {
     }
 
     public record ChatReply(String reply, String mode, String mood, List<String> toolsUsed,

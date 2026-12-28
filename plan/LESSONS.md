@@ -14,3 +14,4 @@
 - A local check talked to an old copy of the server that was still running after `timeout` ended Maven. Rule: stop the Java process itself, then check.
 - The AI turned "don't skip" into "Skip": all numbers were right, so the number check passed. Rule: when a flipped word would be harmful advice (can I skip this day, is this saved), Java writes the sentence. Tool results for the AI must also say what they mean, not need interpreting.
 - Mate was only tested on the sample account, which has every kind of data, so "results but no internal marks" was never seen. Rule: test each question also on an account with only part of the data.
+- Another project was running on port 5173, so a browser check looked at the wrong site. Rule: start CampusMate on its own port with `--strictPort` for checks, and look at the page before trusting a result.

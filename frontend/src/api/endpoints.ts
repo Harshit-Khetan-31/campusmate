@@ -1,7 +1,7 @@
 import { API_URL, api, authHeader } from './client'
 import { getToken, renewalDue, replaceToken } from '../auth/session'
 import type {
-  AttendanceSummary, AuthResult, ChatReply, ChatTurn, CheckinEntry, Deadline, DegreePlan, Exam, Gpa, GpaTarget, GradingScheme,
+  AttendanceSummary, AuthResult, ChatReply, ChatTotals, ChatTurn, CheckinEntry, Figures, StoredTotals, Deadline, DegreePlan, Exam, Gpa, GpaTarget, GradingScheme,
   ImportResult, Marks, MarksPlan, SubjectInfo, PhotoRead, PendingCheckin, PlannerResult, RecentCheckin, SchemeCheck, Today, User, Week,
   WhatIfResult,
 } from './types'
@@ -50,6 +50,10 @@ export const quickAdd = (subjects: { code?: string; name: string; attended: numb
 export const getPending = () => api<PendingCheckin[]>('/checkin/pending')
 export const checkin = (entries: CheckinEntry[]) =>
   api<{ saved: number; summary: AttendanceSummary }>('/checkin', { method: 'POST', body: json({ entries }) })
+export const setTotals = ({ subjectCode, attended, total, adjust, was }: ChatTotals) =>
+  api<{ summary: AttendanceSummary; previous: StoredTotals | null }>('/attendance/totals', { method: 'POST', body: json({ subjectCode, attended, total, adjust, was }) })
+export const undoTotals = (body: { subjectCode: string; saved: Figures; previous: StoredTotals | null }) =>
+  api<AttendanceSummary>('/attendance/totals/undo', { method: 'POST', body: json(body) })
 export const getRecentCheckins = () => api<RecentCheckin[]>('/checkin/recent')
 export const undoCheckin = (id: number) => api<AttendanceSummary>(`/checkin/${id}`, { method: 'DELETE' })
 

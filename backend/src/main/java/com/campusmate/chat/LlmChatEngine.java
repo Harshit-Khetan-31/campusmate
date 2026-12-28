@@ -3,6 +3,7 @@ package com.campusmate.chat;
 import com.campusmate.attendance.AttendanceDtos.CheckinStatus;
 import com.campusmate.attendance.AttendanceDtos.SubjectAttendance;
 import com.campusmate.attendance.AttendanceDtos.SubjectInfo;
+import com.campusmate.attendance.domain.TotalsUpdate;
 import com.campusmate.chat.ChatDtos.Action;
 import com.campusmate.chat.ChatDtos.ChatReply;
 import com.campusmate.chat.ChatDtos.Turn;
@@ -27,6 +28,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -125,6 +127,16 @@ public class LlmChatEngine implements ChatEngine {
                 }
                 Set<String> bad = check.unsupported(text);
                 boolean wrongLanguage = lang.mismatch(text);
+                if (actions.isEmpty() && claimsSaved(text)) { // Mate cannot save anything; the student must never think it is done
+                    if (rewritten) {
+                        throw new AiUnavailable("said it saved something");
+                    }
+                    rewritten = true;
+                    messages.add(msg("assistant", text));
+                    messages.add(msg("user", "(App check, not the student: nothing was saved, you cannot save. For new attendance totals call offer_totals, for one of today's classes offer_checkin; "
+                            + "otherwise say honestly that you can't change it here. Do not mention this check.)"));
+                    continue;
+                }
                 if (bad.isEmpty() && !translated && !rewritten && (wrongLanguage || INTERNAL.matcher(text).find())) {
                     translated = true; // asked once; an awkward reply is still better than none
                     messages.add(msg("assistant", text));
@@ -148,6 +160,10 @@ public class LlmChatEngine implements ChatEngine {
                 messages.add(msg("user", "(App check, not the student: " + String.join(", ", bad) + " did not come from a tool result for that subject. "
                         + "Call the right tool if you need it, then answer the student again using only numbers copied from tool results. Do not mention this check.)"));
                 continue;
+            }
+            Optional<ChatReply> totals = totals(userId, calls, subjects, message, history, lang.english());
+            if (totals.isPresent()) {
+                return totals.get();
             }
             if (calls.size() == 1 && "offer_checkin".equals(calls.path(0).path("function").path("name").asText())) {
                 Optional<ChatReply> button = button(userId, parseArgs(calls.path(0).path("function").path("arguments").asText("{}")), subjects, lang.english());
@@ -217,6 +233,63 @@ public class LlmChatEngine implements ChatEngine {
             case "today_classes", "week_timetable", "timetable_day" -> List.of(english ? "what can I bunk today?" : "aaj kya bunk kar sakte hain?");
             default -> english ? List.of("can I bunk tomorrow?", "which subject is at risk?") : List.of("kal bunk kar sakte hain?", "kaunsa subject risk pe hai?");
         };
+    }
+
+    private static final Pattern SAVED = Pattern.compile("^\\s*(?:updated|saved)\\b|\\b(?:done|ok|okay|i|i've|i have|it's|is|are|been|now|just|all) (?:\\w+ )?(?:updated|saved)\\b|\\b(?:(?:i(?:'ve| have)?|i just) (?:changed|set|marked|added)|(?:update|save|mark|set|add|change) (?:kar diya|kar di|ho gaya|ho gayi))\\b");
+    private static final Pattern NOT_SAVED = Pattern.compile("\\b(?:not|nothing|can't|cannot|won't|isn't|hasn't|haven't|until|once|after|if|nahi|nahin|tabhi|jab)\\b");
+
+    static boolean claimsSaved(String text) {
+        for (String sentence : text.toLowerCase(Locale.ROOT).replace('\u2019', '\'').split("[.!?,\\n]+")) {
+            if (SAVED.matcher(sentence).find() && !NOT_SAVED.matcher(sentence).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * New totals the student typed. The AI only says which number belongs to which subject: a number the student did not type
+     * (or that is not the current figure) is thrown away, and Java words the answer and the buttons.
+     */
+    private Optional<ChatReply> totals(long userId, JsonNode calls, List<SubjectInfo> subjects, String message, List<Turn> history, boolean english) {
+        List<TotalsText.Ask> asks = new ArrayList<>();
+        List<String> unknown = new ArrayList<>();
+        Set<Integer> typed = TotalsText.typed(message, history);
+        for (JsonNode c : calls) {
+            if (!"offer_totals".equals(c.path("function").path("name").asText())) {
+                continue;
+            }
+            for (JsonNode u : parseArgs(c.path("function").path("arguments").asText("{}")).path("updates")) {
+                String code = u.path("subjectCode").asText("").trim();
+                Optional<SubjectInfo> s = subjects.stream().filter(x -> x.code().equalsIgnoreCase(code)).findFirst();
+                if (s.isEmpty()) {
+                    if (!code.isEmpty() && message.toLowerCase(Locale.ROOT).contains(code.toLowerCase(Locale.ROOT))) {
+                        unknown.add(code);
+                    }
+                    continue;
+                }
+                asks.add(new TotalsText.Ask(s.get().code(), update(userId, s.get().code(), u, typed), u.hasNonNull("percent") || message.contains("%")));
+            }
+        }
+        boolean nothingYet = calls.size() == 1 && "offer_totals".equals(calls.path(0).path("function").path("name").asText())
+                && parseArgs(calls.path(0).path("function").path("arguments").asText("{}")).path("updates").isEmpty(); // "update my attendance": Java asks for the rest
+        if ((asks.isEmpty() && !nothingYet) || asks.size() > 20) {
+            return Optional.empty(); // the tool result below tells the AI what is missing
+        }
+        ChatReply r = rules.totals(userId, asks, unknown, english);
+        return Optional.of(new ChatReply(r.reply(), mode(), r.mood(), r.toolsUsed(), List.of(), r.actions(), null));
+    }
+
+    private TotalsUpdate update(long userId, String code, JsonNode u, Set<Integer> typed) {
+        if (u.hasNonNull("attended") && u.hasNonNull("total")) {
+            Set<Integer> ok = new HashSet<>(typed);
+            tools.attendanceSummary(userId).subjects().stream().filter(x -> x.subjectCode().equals(code)).forEach(x -> ok.addAll(List.of(x.attended(), x.total())));
+            int a = u.path("attended").asInt(-1), t = u.path("total").asInt(-1);
+            return ok.contains(a) && ok.contains(t) ? TotalsUpdate.set(a, t) : null;
+        }
+        int a = u.path("addAttended").asInt(0), t = u.path("addTotal").asInt(0);
+        boolean real = (a != 0 || t != 0) && (a == 0 || typed.contains(a)) && (t == 0 || typed.contains(t));
+        return real && a >= 0 && t >= 0 ? TotalsUpdate.add(a, t) : null;
     }
 
     /** The usual case, one class: Java words the reply itself, so it can never sound as if the class is already saved. */
@@ -341,6 +414,7 @@ public class LlmChatEngine implements ChatEngine {
             case "attendance_history" -> tools.attendanceHistory(userId, a.path("subjectCode").asText(""));
             case "holidays" -> tools.holidays(userId);
             case "my_rules" -> tools.myRules(userId);
+            case "offer_totals" -> Map.of("error", "No known subject in updates. Ask which of their subjects they mean, and for classes attended out of total.");
             default -> Map.of("error", "There is no tool called " + name + ".");
         };
     }
@@ -482,6 +556,12 @@ public class LlmChatEngine implements ChatEngine {
         ObjectNode offer = params("subjectCode", "string", "status", "string");
         ((ObjectNode) offer.path("properties").path("status")).putArray("enum").add("WENT").add("BUNKED").add("CANCELLED");
         list.add(tool("offer_checkin", "Show a button to mark today's class. Only when the student says they went, bunked, are bunking, or it was cancelled.", offer));
+        ObjectNode totals = params("updates", "array");
+        ObjectNode item = params("subjectCode", "string", "attended", "integer", "total", "integer", "addAttended", "integer", "addTotal", "integer", "percent", "number");
+        item.putArray("required").add("subjectCode");
+        ((ObjectNode) totals.path("properties").path("updates")).set("items", item);
+        list.add(tool("offer_totals", "Show buttons to update attendance totals. Whenever the student tells new attendance or asks to update it, also with only a percentage. Copy only numbers they typed, never calculate. "
+                + "'43 out of 49': attended 43, total 49. 'she gave me 3 classes': addAttended 3. 'I went to 2 more': addAttended 2, addTotal 2. Only '87%': percent 87. No subject or numbers yet: an empty list.", totals));
         return list;
     }
 

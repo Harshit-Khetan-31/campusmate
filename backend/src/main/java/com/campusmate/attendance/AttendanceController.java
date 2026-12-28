@@ -71,6 +71,17 @@ public class AttendanceController {
         return ApiResponse.ok(attendance.summary(id));
     }
 
+    /** New totals for one subject, after the student confirmed them (Mate's Update button). */
+    @PostMapping("/attendance/totals")
+    public ApiResponse<AttendanceDtos.TotalsResult> totals(@Valid @RequestBody AttendanceDtos.TotalsRequest r) {
+        return ApiResponse.ok(attendance.setTotals(CurrentUser.id(), r));
+    }
+
+    @PostMapping("/attendance/totals/undo")
+    public ApiResponse<AttendanceSummary> undoTotals(@Valid @RequestBody AttendanceDtos.UndoTotalsRequest r) {
+        return ApiResponse.ok(attendance.undoTotals(CurrentUser.id(), r));
+    }
+
     @GetMapping("/checkin/pending")
     public ApiResponse<List<PendingCheckin>> pending() {
         return ApiResponse.ok(checkins.pending(CurrentUser.id()));

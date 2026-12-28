@@ -65,6 +65,8 @@ final class SubjectMatcher {
             String pair = i + 1 < tokens.length ? t + tokens[i + 1] : t;
             if (t.equals(code) || t.equals(joined) || pair.equals(joined)) {
                 score = Math.max(score, 100);
+            } else if (t.length() >= 4 && t.endsWith("s") && (t.equals(code + "s") || t.equals(joined + "s") || t.equals(initials + "s"))) {
+                score = Math.max(score, 90); // "oops" for OOP
             } else if (initials.length() >= 2 && t.equals(initials.toString())) {
                 score = Math.max(score, 90);
             } else if (t.length() >= 4) {

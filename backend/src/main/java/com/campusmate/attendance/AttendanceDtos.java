@@ -76,6 +76,28 @@ public final class AttendanceDtos {
         }
     }
 
+    /** Attended out of total, e.g. 43/49. */
+    public record Figures(@Min(0) @Max(10000) int attended, @Min(0) @Max(10000) int total) {
+    }
+
+    public record TotalsRequest(@NotBlank @Size(max = 20) String subjectCode, @Min(0) @Max(10000) int attended,
+                                @Min(1) @Max(10000) int total, boolean adjust, @Valid Figures was) {
+    }
+
+    /** The stored totals before a change, kept by the frontend for Undo. */
+    public record StoredTotals(@Min(0) @Max(10000) int attended, @Min(0) @Max(10000) int total, @NotNull LocalDate asOf) {
+    }
+
+    public record TotalsResult(AttendanceSummary summary, StoredTotals previous) {
+    }
+
+    public record UndoTotalsRequest(@NotBlank @Size(max = 20) String subjectCode, @NotNull @Valid Figures saved, @Valid StoredTotals previous) {
+    }
+
+    /** What an update would do; nothing is saved. before = null without attendance so far, after = null when the figures are impossible. */
+    public record TotalsPreview(SubjectAttendance before, int attended, int total, SubjectAttendance after, boolean upToToday) {
+    }
+
     public record WhatIfRequest(@NotBlank String subjectCode, @Min(0) @Max(200) int attendNext, @Min(0) @Max(200) int missNext) {
     }
 

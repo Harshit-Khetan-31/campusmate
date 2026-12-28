@@ -177,7 +177,11 @@ export type ImportResult = {
   subjects: SubjectNote[]
 }
 
-export type ChatAction = { label: string; type: 'CHECKIN'; entry: CheckinEntry }
+export type Figures = { attended: number; total: number }
+export type StoredTotals = Figures & { asOf: string }
+/** New totals the student typed in the chat. was = the figures they were shown. */
+export type ChatTotals = Figures & { subjectCode: string; subjectName: string; adjust: boolean; was: Figures | null }
+export type ChatAction = { label: string; type: 'CHECKIN'; entry: CheckinEntry } | { label: string; type: 'TOTALS'; totals: ChatTotals }
 export type ChatReply = {
   reply: string
   mode: 'ai' | 'rules'

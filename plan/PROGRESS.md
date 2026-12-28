@@ -112,3 +112,12 @@
 ## Done 2026-12-28 (Mate: CGPA goals from results alone; pushed, needs a manual deploy on Render)
 - Reported by the student: "maintain a cgpa of 9.5" answered "You have not added any marks yet" although the results were there. Mate used the internal-marks planner for every CGPA goal. New tool `cgpa_goal`: with internal marks of a running semester it gives exam marks per subject, otherwise the average SGPA for the rest of the degree from the results (`GpaService.degreePlan`, unchanged). Java words the answer in both modes.
 - Checked: `scripts/check.sh` passes (219 tests, 0 skipped); real AI on fresh local accounts that have only results (9.75 and 7.50 CGPA); one figure confirmed by hand.
+## Done 2026-12-29 (Mate's message box; not committed)
+- The box grows with the text (several lines visible, then it scrolls). Enter sends and Shift + Enter makes a new line; on phones Enter makes a new line and the button sends. A count shows near the 500-letter limit.
+- Checked in headless Chrome: chat page at 1366 and 375 px (touch) and the chat panel on Today; `scripts/check.sh` passes (219 tests, 0 skipped, throwaway Postgres). Removed a doubled focus outline. Not checked: a real phone.
+## Done 2026-12-29 (U5e: Mate updates attendance after a tap; not committed)
+- "dst 43/49, oops 13 out of 15", "49 me se 43", "ma'am gave me 3 classes in dst": Mate shows old and new figures with an Update button per subject; nothing is saved before the tap; Undo after it. A percentage alone gets a question for class counts. New: `POST /attendance/totals` and `/undo`, chat tool `offer_totals`, `TotalsUpdate` (maths), `TotalsText` (reading). No migration.
+- Full totals count up to today (unmarked classes are taken as included, and Mate says so). Added classes keep the old date, so unmarked classes are still asked about.
+- Safety: Java drops any number the student did not type; a reply that claims "updated" without a button is refused; stale buttons are refused (400); ownership tested.
+- Checked: `scripts/check.sh` passes (259 tests, 0 skipped, throwaway Postgres); about 15 real-AI messages; tap and Undo in headless Chrome at 1366 and 375 px in basic mode. Not checked: a real phone, the live site.
+- Next: commit, push, manual deploy on Render (backend first matters: the button needs the new endpoint), then U2.

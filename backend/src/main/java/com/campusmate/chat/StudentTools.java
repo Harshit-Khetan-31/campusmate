@@ -5,9 +5,11 @@ import com.campusmate.attendance.AttendanceDtos.CheckinStatus;
 import com.campusmate.attendance.AttendanceDtos.PendingCheckin;
 import com.campusmate.attendance.AttendanceDtos.SubjectAttendance;
 import com.campusmate.attendance.AttendanceDtos.SubjectInfo;
+import com.campusmate.attendance.AttendanceDtos.TotalsPreview;
 import com.campusmate.attendance.AttendanceDtos.WhatIfResult;
 import com.campusmate.attendance.AttendanceService;
 import com.campusmate.attendance.CheckinService;
+import com.campusmate.attendance.domain.TotalsUpdate;
 import com.campusmate.deadline.DeadlineService;
 import com.campusmate.deadline.DeadlineService.DeadlineDto;
 import com.campusmate.exam.ExamService;
@@ -72,6 +74,11 @@ public class StudentTools {
 
     public WhatIfResult whatIf(long userId, String subjectCode, int attendNext, int missNext) {
         return attendance.whatIf(userId, subjectCode, attendNext, missNext);
+    }
+
+    /** Old and new figures for totals the student typed. Saves nothing. */
+    public TotalsPreview previewTotals(long userId, String subjectCode, TotalsUpdate update) {
+        return attendance.previewTotals(userId, subjectCode, update);
     }
 
     public PlannerResult daysOff(long userId, LocalDate from, LocalDate to) { return planner.daysOff(userId, from, to); }

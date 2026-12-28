@@ -104,6 +104,56 @@ class RuleBasedChatEngineTest {
         assertThat(r.suggestions()).noneMatch(s -> s.startsWith("I'm bunking"));
     }
 
+    private void previewsLikeJava() {
+        when(tools.previewTotals(anyLong(), anyString(), any())).thenAnswer(i -> {
+            SubjectAttendance now = List.of(DBMS, OS, JAVA, CN).stream().filter(x -> x.subjectCode().equals(i.getArgument(1))).findFirst().orElseThrow();
+            com.campusmate.attendance.domain.TotalsUpdate u = i.getArgument(2);
+            var c = u.applyTo(new com.campusmate.attendance.domain.AttendanceLedger.Counts(now.attended(), now.total()));
+            boolean ok = com.campusmate.attendance.domain.TotalsUpdate.possible(c);
+            return new com.campusmate.attendance.AttendanceDtos.TotalsPreview(now, c.attended(), c.total(),
+                    ok ? subject(now.subjectCode(), now.subjectName(), c.attended(), c.total()) : null, !u.adjust());
+        });
+    }
+
+    @Test
+    void newTotalsShowOldAndNewWithOneButtonPerSubject() {
+        previewsLikeJava();
+        ChatReply r = ask("update dbms 34/40 and os is 30 out of 41");
+        assertThat(r.reply()).contains("DBMS: 31/40 (77.5%) to 34/40 (85%).").contains("OS: 27/40 (67.5%) to 30/41 (73.2%).")
+                .contains("up to today").contains("Until then nothing changes");
+        assertThat(r.actions()).extracting(ChatDtos.Action::label).containsExactly("Update DBMS to 34/40", "Update OS to 30/41");
+        assertThat(r.actions().get(0).totals()).isEqualTo(new ChatDtos.Totals("CS301", "DBMS", 34, 40, false, new com.campusmate.attendance.AttendanceDtos.Figures(31, 40)));
+        assertThat(r.actions().get(0).entry()).isNull();
+    }
+
+    @Test
+    void grantedClassesKeepUnmarkedOnesOpen() {
+        previewsLikeJava();
+        ChatReply r = ask("ma'am ne dbms me 3 class de di");
+        assertThat(r.reply()).contains("DBMS: 31/40 (77.5%) se 34/40 (85%).").contains("tabhi save hoga").doesNotContain("aaj tak");
+        assertThat(r.actions().get(0).totals().adjust()).isTrue();
+    }
+
+    @Test
+    void aPercentageOrAnImpossibleTotalGetsNoButton() {
+        previewsLikeJava();
+        ChatReply r = ask("update dbms to 87% and os 86%");
+        assertThat(r.actions()).isEmpty();
+        assertThat(r.reply()).contains("percentage alone isn't enough").contains("DBMS (now 31/40), OS (now 27/40)");
+        ChatReply wrong = ask("update dbms 50/40");
+        assertThat(wrong.actions()).isEmpty();
+        assertThat(wrong.reply()).contains("50/40 can't be right");
+        assertThat(ask("update dbms 31/40").actions()).isEmpty();
+        assertThat(ask("update my attendance").reply()).contains("Tell me the subject");
+    }
+
+    @Test
+    void ordersToChangeOtherThingsAreAnsweredHonestly() {
+        assertThat(ask("change my OS exam to 5 jan").reply()).startsWith("I can't change that from here");
+        assertThat(ask("mera exam ki date badal de").reply()).contains("nahi badal sakta");
+        assertThat(ask("when is my next exam?").reply()).doesNotContain("can't change");
+    }
+
     @Test
     void okBunkingItGivesAConfirmButtonButSavesNothing() {
         when(tools.todayClasses(anyLong())).thenReturn(new TimetableService.Today(TODAY, List.of(

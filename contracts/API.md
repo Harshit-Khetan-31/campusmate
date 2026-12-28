@@ -29,6 +29,8 @@ Dates `YYYY-MM-DD`, times `HH:mm`. All numbers are computed in Java from the sig
 | GET | /subjects | – | `[SubjectInfo]` = `{code, name, credits, part|null, componentOf|null, hasAttendance, inTimetable}`: every subject you have, wherever it came from. The attendance form uses the ones with `hasAttendance:false` |
 | PATCH | /subjects/{code} | `{name (1..120), credits? (0..40)}` | `[SubjectInfo]` (rename: timetable photos give short names) |
 | POST | /attendance/quick | `{subjects:[{code?, name, attended, total}]}` (1..20) | `AttendanceSummary` (creates/updates subjects + baseline as of today) |
+| POST | /attendance/totals | `{subjectCode, attended, total, adjust?, was?:{attended,total}}` | `{summary, previous:{attended,total,asOf}|null}`. Sets one existing subject's totals. Normally they count up to today (earlier unmarked classes are taken as included). `adjust:true` = classes were added to the current figures: the "as of" date and unmarked classes stay. `was` = the figures the student saw; if they changed meanwhile, 400 and nothing is saved |
+| POST | /attendance/totals/undo | `{subjectCode, saved:{attended,total}, previous:{attended,total,asOf}|null}` | `AttendanceSummary`. Puts `previous` back (null = there were no totals). 400 if the subject's figures are no longer `saved` |
 | POST | /demo/sample | – | `{imported:{type:count}}`: replaces your data with the sample data. **Guest (demo) accounts only**; real accounts get 403 FORBIDDEN |
 | POST | /import/photo | multipart `image` (JPG/PNG/WebP, up to 5 MB), `type` optional (subjects, timetable, attendance-summary, deadlines, exams, holidays, grades, marks) | `PhotoRead` (nothing saved). 503 AI_UNAVAILABLE when no AI key is set or the AI call fails |
 
@@ -102,7 +104,9 @@ limit per student is reached). `note` = a small line under the answer, e.g. clas
 Mate answers in the language of the student's message (English, Hinglish, or Hindi script; a message like "dbms?" follows the chat so far, and "reply in English" wins), as short as the question allows, and only gives data when asked.
 `mood` = `chill | careful | nudge | motivate | honest | neutral` (from Java's status, never from the AI).
 `Action` = `{label, type:"CHECKIN", entry:{date,start,subjectCode,status}}`: a confirm button. The **frontend** calls
-`POST /checkin` with `entry` only when the student taps it; the AI never writes data.
+`POST /checkin` with `entry` only when the student taps it; the AI never writes data. The second kind is
+`{label, type:"TOTALS", totals:{subjectCode, subjectName, attended, total, adjust, was:{attended,total}|null}}` (new totals the student typed): on a tap
+the frontend calls `POST /attendance/totals`, then offers Undo (`contracts/examples/chat-totals.json`).
 
 ## Chat tools (the only things the AI may call)
 `attendance_summary()`, `safe_to_skip(subjectCode)`, `what_if(subjectCode, attendNext, missNext)`,
@@ -110,7 +114,9 @@ Mate answers in the language of the student's message (English, Hinglish, or Hin
 `cgpa_goal(targetCgpa)` (from results alone: the average SGPA for the rest of the degree; with internal marks for the running semester: exam marks per subject),
 `gpa_target(targetCgpa,nextSemCredits)`, `marks_needed(subjectCode,grade)`, `marks_plan(targetCgpa|targetSgpa)`, `pending_checkins()`,
 `timetable_day(date)`, `attendance_history(subjectCode?)`, `holidays()`, `my_rules()`, `offer_checkin(subjectCode, status)` (only prepares the
-confirm button for today's class; nothing is saved until the student taps it).
+confirm button for today's class; nothing is saved until the student taps it),
+`offer_totals(updates:[{subjectCode, attended?, total?, addAttended?, addTotal?, percent?}])` (only prepares Update buttons for new attendance totals.
+Java takes a number only if the student typed it, works out old and new figures, and asks for class counts when there is only a percentage).
 All run as the signed-in user. No tool takes a user id. No tool writes data.
 
 ## Error codes

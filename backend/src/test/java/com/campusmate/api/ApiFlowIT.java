@@ -126,6 +126,59 @@ class ApiFlowIT {
         assertThat(find(getJson("/attendance/summary", a).path("subjects"), "CS301").path("total").asInt()).isEqualTo(40);
     }
 
+    /** Mate only offers; the totals change on the tap, and Undo brings back the exact figures and the unmarked class. */
+    @Test
+    void newTotalsFromTheChatAreSavedOnlyOnTheTapAndCanBeUndone() throws Exception {
+        String a = register();
+        loadSample(a);
+        JsonNode offer = chat(a, "{\"message\":\"update dbms to 34 out of 40\"}");
+        JsonNode totals = offer.path("actions").path(0).path("totals");
+        assertThat(offer.path("actions").path(0).path("type").asText()).isEqualTo("TOTALS");
+        assertThat(offer.path("actions").path(0).has("entry")).isFalse();
+        assertThat(find(getJson("/attendance/summary", a).path("subjects"), "CS301").path("attended").asInt()).isEqualTo(31);
+
+        JsonNode saved = postJson("/attendance/totals", a, totals.toString(), 200).path("data");
+        assertThat(find(saved.path("summary").path("subjects"), "CS301").path("attended").asInt()).isEqualTo(34);
+        assertThat(saved.path("summary").path("pendingCount").asInt()).isZero(); // counts up to today
+        postJson("/attendance/totals", a, totals.toString(), 400);               // a second tap: the figures are no longer 31/40
+
+        String undo = "{\"subjectCode\":\"CS301\",\"saved\":{\"attended\":34,\"total\":40},\"previous\":" + saved.path("previous") + "}";
+        JsonNode back = postJson("/attendance/totals/undo", a, undo, 200).path("data");
+        assertThat(find(back.path("subjects"), "CS301").path("attended").asInt()).isEqualTo(31);
+        assertThat(back.path("pendingCount").asInt()).isEqualTo(1);
+        postJson("/attendance/totals/undo", a, undo, 400);
+    }
+
+    @Test
+    void grantedClassesKeepTheUnmarkedClassAndBadTotalsAreRefused() throws Exception {
+        String a = register(), b = register();
+        loadSample(a);
+        JsonNode totals = chat(a, "{\"message\":\"ma'am gave me 3 classes in dbms\"}").path("actions").path(0).path("totals");
+        assertThat(totals.path("adjust").asBoolean()).isTrue();
+        JsonNode saved = postJson("/attendance/totals", a, totals.toString(), 200).path("data").path("summary");
+        assertThat(find(saved.path("subjects"), "CS301").path("attended").asInt()).isEqualTo(34);
+        assertThat(saved.path("pendingCount").asInt()).isEqualTo(1);
+
+        postJson("/attendance/totals", a, "{\"subjectCode\":\"CS301\",\"attended\":50,\"total\":40}", 400);
+        postJson("/attendance/totals", a, "{\"subjectCode\":\"NOPE\",\"attended\":5,\"total\":40}", 404);
+        postJson("/attendance/totals", b, "{\"subjectCode\":\"CS301\",\"attended\":5,\"total\":40}", 404); // not B's subject
+        postJson("/attendance/totals/undo", b, "{\"subjectCode\":\"CS301\",\"saved\":{\"attended\":34,\"total\":40},\"previous\":null}", 404);
+        assertThat(find(getJson("/attendance/summary", a).path("subjects"), "CS301").path("attended").asInt()).isEqualTo(34);
+    }
+
+    @Test
+    void firstTotalsForATimetableSubjectCanBeUndoneToNothing() throws Exception {
+        String a = register();
+        importCsv(a, "timetable.csv", "weekday,start,end,subject_code\nMONDAY,09:00,10:00,DST\n", true);
+        JsonNode totals = chat(a, "{\"message\":\"dst is 43/49\"}").path("actions").path(0).path("totals");
+        assertThat(totals.path("was").isNull()).isTrue();
+        JsonNode saved = postJson("/attendance/totals", a, totals.toString(), 200).path("data");
+        assertThat(saved.path("previous").isNull()).isTrue();
+        assertThat(find(saved.path("summary").path("subjects"), "DST").path("percent").asDouble()).isEqualTo(87.8);
+        assertThat(postJson("/attendance/totals/undo", a, "{\"subjectCode\":\"DST\",\"saved\":{\"attended\":43,\"total\":49},\"previous\":null}", 200)
+                .path("data").path("subjects")).isEmpty();
+    }
+
     @Test
     void oneStudentNeverSeesOrChangesAnothersData() throws Exception {
         String a = register();

@@ -235,6 +235,67 @@ class LlmChatEngineTest {
         assertThat(r.actions()).singleElement().satisfies(a -> assertThat(a.entry().status()).isEqualTo(CheckinStatus.BUNKED));
     }
 
+    private void previews(int a, int t) {
+        when(tools.previewTotals(anyLong(), anyString(), any())).thenReturn(new com.campusmate.attendance.AttendanceDtos.TotalsPreview(
+                RuleBasedChatEngineTest.DBMS, a, t, RuleBasedChatEngineTest.subject("CS301", "DBMS", a, t), true));
+    }
+
+    @Test
+    void newTotalsAreWordedByJavaAndSaveNothing() {
+        previews(34, 40);
+        script.add(calls("offer_totals", "{\"updates\":[{\"subjectCode\":\"CS301\",\"attended\":34,\"total\":40}]}"));
+        ChatReply r = mate.reply(1L, "ma'am updated my dbms, its 34 out of 40 now", List.of());
+        assertThat(r.mode()).isEqualTo("ai");
+        assertThat(r.reply()).contains("31/40 (77.5%) to 34/40 (85%)");
+        assertThat(r.actions()).singleElement().satisfies(a -> assertThat(a.totals().attended()).isEqualTo(34));
+        assertThat(sent).hasSize(1);
+    }
+
+    @Test
+    void aNumberTheStudentNeverTypedIsNotOffered() {
+        previews(35, 40);
+        script.add(calls("offer_totals", "{\"updates\":[{\"subjectCode\":\"CS301\",\"attended\":35,\"total\":40,\"percent\":87}]}"));
+        ChatReply r = mate.reply(1L, "update dbms to 87%", List.of(new Turn("mate", "maybe 35 classes")));
+        assertThat(r.actions()).isEmpty();
+        assertThat(r.reply()).contains("percentage alone isn't enough");
+        verify(tools, never()).previewTotals(anyLong(), anyString(), any());
+    }
+
+    @Test
+    void anUpdateWithoutFiguresIsAskedForByJava() {
+        script.add(calls("offer_totals", "{\"updates\":[]}"));
+        ChatReply r = mate.reply(1L, "update my attendance", List.of());
+        assertThat(r.reply()).startsWith("Sure. Tell me the subject");
+        assertThat(r.actions()).isEmpty();
+    }
+
+    @Test
+    void savedClaimsAreTold() {
+        for (String s : List.of("Done, I updated it!", "Your attendance is updated.", "I've changed it to 5 Jan.", "Updated.", "Ho gaya, update kar diya.", "It has been saved"))
+            assertThat(LlmChatEngine.claimsSaved(s)).as(s).isTrue();
+        for (String s : List.of("Nothing is saved until you tap.", "I can't change exams here, upload an updated file on the Your data page.", "Your saved exams are on the Work page."))
+            assertThat(LlmChatEngine.claimsSaved(s)).as(s).isFalse();
+    }
+
+    @Test
+    void anUnknownSubjectGoesBackToTheAi() {
+        script.add(calls("offer_totals", "{\"updates\":[{\"subjectCode\":\"XYZ\",\"attended\":3,\"total\":4}]}"));
+        script.add(says("I can't find that subject. Which one do you mean?"));
+        assertThat(mate.reply(1L, "xyz is 3/4", List.of()).actions()).isEmpty();
+        assertThat(sent.get(1).toString()).contains("No known subject");
+    }
+
+    @Test
+    void sayingItIsSavedWithoutAButtonIsRefused() {
+        script.add(says("Done, I updated it!"));
+        script.add(says("I can't change that here."));
+        assertThat(mate.reply(1L, "change my exam date", List.of()).reply()).isEqualTo("I can't change that here.");
+        script.add(says("Ho gaya, update kar diya."));
+        script.add(says("Sab save kar diya bhai."));
+        assertThatThrownBy(() -> mate.reply(1L, "exam date badal de", List.of())).isInstanceOf(AiUnavailable.class);
+        assertThat(LlmChatEngine.claimsSaved("Nothing is saved until you tap.")).isFalse();
+    }
+
     @Test
     void missingDataOrAnUnknownToolIsToldToTheAiNotACrash() {
         when(tools.daysOff(anyLong(), any(), any())).thenThrow(new CampusMateException(ErrorCode.NO_DATA, "Add your timetable first."));

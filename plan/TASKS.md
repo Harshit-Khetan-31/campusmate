@@ -79,6 +79,8 @@ Order: P0 → P1.1-1.5 → P2.1, 2.5, 2.4, 2.3, 2.2, 2.7, 2.6, 2.8 → invite 5-
 - [x] **U5** (2026-12-28; about 40 real-AI and 110 basic-mode messages, not the planned 150 on the AI, because of the Groq limit) Mate understands any wording about the student's own data: AI first, chat memory, date and history tools, smarter number check, 150-question test list. Needs GROQ_API_KEY.
 - [x] **U5b** (2026-12-28) Mate answers in the language the student types: English, Hinglish or Hindi script.
 - [x] **U5c** (2026-12-28) Mate answers CGPA goals from results alone, no internal marks needed. Not deployed yet.
+- [x] **U5d** (2026-12-29) Mate's message box shows several lines while typing.
+- [x] **U5e** (2026-12-29) Mate updates attendance totals when told, after a confirm tap; undo; percent-only messages ask for class counts.
 
 ## ✂ Cut line (if it's past 04:30 and T4 isn't done)
 Drop in this order: GPA page → trend chart → Groq AI (keep rule-based chat) → 3D sections 3–5 (keep hero + features).

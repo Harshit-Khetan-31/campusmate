@@ -3,12 +3,15 @@ package com.campusmate.chat;
 import com.campusmate.attendance.AttendanceDtos.AttendanceSummary;
 import com.campusmate.attendance.AttendanceDtos.CheckinEntry;
 import com.campusmate.attendance.AttendanceDtos.CheckinStatus;
+import com.campusmate.attendance.AttendanceDtos.Figures;
 import com.campusmate.attendance.AttendanceDtos.PendingCheckin;
 import com.campusmate.attendance.AttendanceDtos.SubjectAttendance;
+import com.campusmate.attendance.AttendanceDtos.TotalsPreview;
 import com.campusmate.attendance.domain.AttendanceStatus;
 import com.campusmate.chat.ChatDtos.Action;
 import com.campusmate.chat.ChatDtos.Brief;
 import com.campusmate.chat.ChatDtos.ChatReply;
+import com.campusmate.chat.ChatDtos.Totals;
 import com.campusmate.chat.ChatDtos.Turn;
 import com.campusmate.common.CampusMateException;
 import com.campusmate.deadline.DeadlineService.DeadlineDto;
@@ -27,9 +30,12 @@ import java.time.LocalDate;
 import java.time.format.TextStyle;
 import java.time.temporal.TemporalAdjusters;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.regex.Matcher;
@@ -49,6 +55,9 @@ public class RuleBasedChatEngine implements ChatEngine {
     private static final Pattern NUMBER = Pattern.compile("(\\d+(?:\\.\\d+)?)");
     private static final Pattern WHAT_IF = Pattern.compile(
             " (?:what if|if|agar) .*?(miss|bunk|skip|chhod|chod|attend|go to)\\D{0,12}(\\d+)| (?:what if|if|agar) .*?(\\d+)\\D{0,20}(miss|bunk|skip|chhod|chod|attend)");
+    /** An order to change something, not a question about it. */
+    private static final Pattern CHANGE = Pattern.compile("^ (?:please |pls |can you |mate )?(?:update|change|edit|set|correct|add|delete|remove|move) "
+            + "| (?:badal|update kar|change kar|add kar|delete kar|remove kar|hata|daal) ?(?:de|do|dena|dede)? $");
     private static final String[] BUNK = {"bunk", "bunks", "skip", "miss", "leave", "chhod", "chod", "chhodu", "chodu", "maar", "maaru"};
 
     private final StudentTools tools;
@@ -104,6 +113,15 @@ public class RuleBasedChatEngine implements ChatEngine {
     }
 
     private ChatReply route(long userId, String original, String m, List<Turn> history) {
+        Optional<List<TotalsText.Ask>> totals = totalsIn(userId, original, history);
+        if (totals.isPresent()) {
+            return totals(userId, totals.get(), List.of());
+        }
+        if (CHANGE.matcher(m).find() && has(m, "exam", "exams", "test", "quiz", "deadline", "deadlines", "assignment", "assignments", "marks", "grade", "grades", "cgpa", "sgpa",
+                "result", "results", "timetable", "schedule", "holiday", "holidays")) {
+            return reply(t("I can't change that from here, only attendance. You can bring in a new file or photo on the Your data page.",
+                    "Ye main yahan se nahi badal sakta, sirf attendance. Your data page pe nayi file ya photo daal de."), Mood.NEUTRAL, List.of());
+        }
         if (isConfirmation(m)) {
             return confirm(userId, m);
         }
@@ -743,6 +761,84 @@ public class RuleBasedChatEngine implements ChatEngine {
         String done = switch (status) { case WENT -> "went"; case BUNKED -> "bunked"; case CANCELLED -> "cancelled"; };
         Action button = Action.checkin("Mark " + c.subjectName() + " (" + c.start() + ") as " + done, new CheckinEntry(t.date(), c.start(), c.subjectCode(), status));
         return new Offer(button, status == CheckinStatus.BUNKED ? tools.whatIf(userId, c.subjectCode(), 0, 1).after() : null);
+    }
+
+    // ---------------------------------------------------------------- new totals told by the student
+
+    private Optional<List<TotalsText.Ask>> totalsIn(long userId, String message, List<Turn> history) {
+        if (!message.matches("(?is).*(?:\\d|class|lecture|attend|board|total).*")) { // most messages: no need to load anything
+            return Optional.empty();
+        }
+        AttendanceSummary s = tools.attendanceSummary(userId);
+        return TotalsText.read(message, withoutAttendanceToo(userId, s), lastSubject(history, s));
+    }
+
+    /** Also the subjects that only come from the timetable: their first totals can be told to Mate too. */
+    private List<SubjectAttendance> withoutAttendanceToo(long userId, AttendanceSummary s) {
+        List<SubjectAttendance> all = new ArrayList<>(s.subjects());
+        tools.subjects(userId).stream().filter(x -> all.stream().noneMatch(y -> y.subjectCode().equals(x.code())))
+                .forEach(x -> all.add(new SubjectAttendance(x.code(), x.name() == null ? x.code() : x.name(), 0, 0, null, AttendanceStatus.NO_CLASSES, 0, 0, true)));
+        return all;
+    }
+
+    /** Also used by the AI engine, so no reply can claim that new totals are already saved. */
+    ChatReply totals(long userId, List<TotalsText.Ask> asks, List<String> unknown, boolean inEnglish) {
+        return in(inEnglish).totals(userId, asks, unknown);
+    }
+
+    /** Old and new figures with one Update button per subject. Saves nothing. */
+    private ChatReply totals(long userId, List<TotalsText.Ask> asks, List<String> unknown) {
+        Map<String, TotalsText.Ask> perSubject = new LinkedHashMap<>();
+        asks.forEach(a -> perSubject.put(a.subjectCode(), a)); // said twice: the last one counts
+        List<SubjectAttendance> known = withoutAttendanceToo(userId, tools.attendanceSummary(userId));
+        List<String> lines = new ArrayList<>(), missing = new ArrayList<>();
+        List<Action> buttons = new ArrayList<>();
+        boolean percent = false, upToToday = false;
+        for (TotalsText.Ask a : perSubject.values()) {
+            SubjectAttendance now = known.stream().filter(x -> x.subjectCode().equalsIgnoreCase(a.subjectCode())).findFirst().orElse(null);
+            if (now == null) {
+                continue;
+            }
+            String name = shortName(now);
+            if (a.update() == null) {
+                missing.add(name + (now.total() == 0 ? "" : t(" (now ", " (abhi ") + now.attended() + "/" + now.total() + ")"));
+                percent |= a.percent();
+                continue;
+            }
+            TotalsPreview p = tools.previewTotals(userId, now.subjectCode(), a.update());
+            String to = p.attended() + "/" + p.total();
+            if (p.after() == null) {
+                lines.add(name + " " + to + t(" can't be right: attended can't be more than the total. Check it once?", " sahi nahi ho sakta, attended total se zyada hai. Ek baar check kar le."));
+                continue;
+            }
+            SubjectAttendance b = p.before();
+            if (b != null && b.attended() == p.attended() && b.total() == p.total()) {
+                lines.add(name + t(" is already ", " pehle se ") + to + t(".", " hai."));
+                continue;
+            }
+            String after = to + " (" + pct(p.after().percent()) + ")";
+            lines.add(name + ": " + (b == null ? after : b.attended() + "/" + b.total() + " (" + pct(b.percent()) + ")" + t(" to ", " se ") + after) + ".");
+            upToToday |= p.upToToday();
+            buttons.add(Action.totals("Update " + name + t(" to ", ": ") + to, new Totals(now.subjectCode(), now.subjectName(), p.attended(), p.total(),
+                    a.update().adjust(), b == null ? null : new Figures(b.attended(), b.total()))));
+        }
+        if (!buttons.isEmpty()) {
+            lines.add((upToToday ? t("These count as your totals up to today, including classes you haven't marked. ", "Ye aaj tak ke total maane jayenge, jo classes mark nahi ki wo bhi inme gini jayengi. ") : "")
+                    + t("Tap below to save. Until then nothing changes.", "Neeche tap karega tabhi save hoga."));
+        }
+        if (!missing.isEmpty()) {
+            String list = String.join(", ", missing);
+            lines.add(percent ? t("A percentage alone isn't enough, because I save classes. How many classes did you attend, out of how many? " + list + ".",
+                    "Sirf percentage se nahi hoga, main classes save karta hoon. Kitni mein se kitni attend ki? " + list + ".")
+                    : t("How many classes did you attend, out of how many? " + list + ".", "Kitni mein se kitni classes attend ki? " + list + "."));
+        }
+        if (!unknown.isEmpty()) {
+            lines.add(String.join(", ", unknown) + t("? I can't find that in your subjects.", "? Ye tere subjects mein nahi mila."));
+        }
+        if (lines.isEmpty()) {
+            lines.add(t("Sure. Tell me the subject, and how many classes you attended out of how many.", "Haan, bata. Kaunsa subject, aur kitni mein se kitni classes attend ki?"));
+        }
+        return new ChatReply(String.join("\n", lines), mode(), Mood.NEUTRAL.wire(), List.of("offer_totals"), List.of(), List.copyOf(buttons), null);
     }
 
     private static boolean isConfirmation(String m) {

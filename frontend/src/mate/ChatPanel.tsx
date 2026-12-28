@@ -1,15 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiFailure } from '../api/client'
-import { chat, checkin } from '../api/endpoints'
-import type { ChatAction, ChatReply, ChatTurn } from '../api/types'
+import { chat, checkin, setTotals, undoTotals } from '../api/endpoints'
+import type { ChatAction, ChatReply, ChatTotals, ChatTurn, StoredTotals } from '../api/types'
 import { MateFace } from '../components/ui'
 
 type Line =
   | { who: 'me'; text: string }
   | { who: 'mate'; text: string; reply: ChatReply }
-  | { who: 'note'; text: string; retry?: string }
+  | { who: 'note'; text: string; retry?: string; undo?: Undo }
+/** What a saved Update button changed, so one tap can put it back. */
+type Undo = { totals: ChatTotals; previous: StoredTotals | null }
 
 const OPENERS = ["Hey! What's up?", 'Hey, what do you need?', "Hi! How's it going?"]
 const STARTERS = ['can I bunk tomorrow?', "what's due this week?", 'mera CGPA kitna hai?']
@@ -19,6 +21,10 @@ const SOURCE: Record<string, string> = {
   days_off: 'attendance and timetable', today_classes: 'timetable', week_timetable: 'timetable', timetable_day: 'timetable', holidays: 'holiday list',
   deadlines: 'deadlines', upcoming_exams: 'exams', gpa: 'grades', gpa_target: 'grades', cgpa_goal: 'grades', marks_needed: 'marks', marks_plan: 'marks', my_rules: 'college rules',
 }
+/** Longest message the API takes (contracts/API.md). */
+const MAX_MESSAGE = 500
+/** On a phone the Enter key makes a new line, as in other chat apps; the button sends. */
+const touchOnly = () => window.matchMedia('(hover: none) and (pointer: coarse)').matches
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function sources(tools: string[]) {
@@ -35,10 +41,20 @@ export default function ChatPanel({ compact = false, initialQuestion }: { compac
   const qc = useQueryClient()
   const [opener] = useState(() => OPENERS[Math.floor(Math.random() * OPENERS.length)])
   const [lines, setLines] = useState<Line[]>([])
+  const [tapped, setTapped] = useState<ChatAction[]>([])
   const [input, setInput] = useState('')
   const [chatId, setChatId] = useState(0)
   const chatNow = useRef(0)
   const endRef = useRef<HTMLDivElement>(null)
+  const boxRef = useRef<HTMLTextAreaElement>(null)
+
+  // The box grows with the text, up to the max height in its classes; after that it scrolls.
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    box.style.height = 'auto'
+    box.style.height = `${box.scrollHeight}px`
+  }, [input])
 
   const add = (l: Line) => setLines((all) => [...all, l])
 
@@ -52,12 +68,30 @@ export default function ChatPanel({ compact = false, initialQuestion }: { compac
   })
 
   const mark = useMutation({
-    mutationFn: (a: ChatAction) => checkin([a.entry]),
-    onSuccess: (_r, a) => {
-      add({ who: 'note', text: `Saved: ${a.label.replace(/^Mark /, '')}.` })
+    mutationFn: async (a: ChatAction): Promise<Undo | undefined> => {
+      if (a.type === 'CHECKIN') {
+        await checkin([a.entry])
+        return undefined
+      }
+      return { totals: a.totals, previous: (await setTotals(a.totals)).previous }
+    },
+    onSuccess: (undo, a) => {
+      setTapped((all) => [...all, a])
+      add({ who: 'note', text: a.type === 'CHECKIN' ? `Saved: ${a.label.replace(/^Mark /, '')}.` : `Saved: ${a.totals.subjectName} is ${a.totals.attended}/${a.totals.total}.`, undo })
       qc.invalidateQueries()
     },
     onError: (e) => add({ who: 'note', text: e instanceof Error ? e.message : 'Could not save that.' }),
+  })
+
+  const putBack = useMutation({
+    mutationFn: ({ totals: t, previous }: Undo) =>
+      undoTotals({ subjectCode: t.subjectCode, saved: { attended: t.attended, total: t.total }, previous }),
+    onSuccess: (_r, { totals: t }) => {
+      setLines((all) => [...all.map((l) => (l.who === 'note' && l.undo?.totals === t ? { ...l, undo: undefined } : l)),
+        { who: 'note', text: `Undone: ${t.subjectName} is ${t.was ? `back at ${t.was.attended}/${t.was.total}` : 'without attendance again'}.` }])
+      qc.invalidateQueries()
+    },
+    onError: (e) => add({ who: 'note', text: e instanceof Error ? e.message : 'Could not undo that.' }),
   })
 
   function send(text: string, again = false) {
@@ -77,6 +111,7 @@ export default function ChatPanel({ compact = false, initialQuestion }: { compac
     chatNow.current += 1
     setChatId(chatNow.current)
     setLines([])
+    setTapped([])
     ask.reset()
   }
 
@@ -94,6 +129,7 @@ export default function ChatPanel({ compact = false, initialQuestion }: { compac
   }, [lines, ask.isPending])
 
   const last = lines[lines.length - 1]
+  const lastMine = lines.findLastIndex((l) => l.who === 'me')
   const lastReply = lines.findLast((l) => l.who === 'mate')
   const chips = lines.length === 0 ? STARTERS : last?.who === 'mate' ? last.reply.suggestions.slice(0, 2) : []
 
@@ -109,17 +145,20 @@ export default function ChatPanel({ compact = false, initialQuestion }: { compac
             return (
               <p key={i} className="text-center font-hand text-base text-chalk-dim">
                 {l.text}
+                {l.undo && <button disabled={putBack.isPending} onClick={() => putBack.mutate(l.undo!)} className="ml-2 min-h-10 px-2 font-semibold text-chalk-yellow underline disabled:opacity-50">Undo</button>}
                 {l.retry && l === last && <button onClick={() => send(l.retry!, true)} className="ml-2 min-h-10 px-2 font-semibold text-chalk-yellow underline">Try again</button>}
               </p>
             )
           }
           const from = sources(l.reply.toolsUsed)
+          // Two subjects give two buttons: the second one stays after the first tap, until the next question.
+          const buttons = i > lastMine ? l.reply.actions.filter((a) => !tapped.includes(a)) : []
           return (
             <MateSays key={i} text={l.text} mood={l.reply.mood} compact={compact}>
-              {l.reply.actions.length > 0 && l === last && (
+              {buttons.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {l.reply.actions.map((a) => (
-                    <button key={a.label + a.entry.status} disabled={mark.isPending} onClick={() => mark.mutate(a)}
+                  {buttons.map((a) => (
+                    <button key={a.label} disabled={mark.isPending} onClick={() => mark.mutate(a)}
                       className="min-h-11 rounded-sm border-2 border-chalk-yellow px-3 py-1.5 font-ui text-sm font-semibold text-chalk-yellow hover:bg-chalk-yellow hover:text-board-dark disabled:opacity-50">
                       {a.label}
                     </button>
@@ -155,15 +194,26 @@ export default function ChatPanel({ compact = false, initialQuestion }: { compac
             ))}
           </div>
         )}
-        <form onSubmit={(e) => { e.preventDefault(); send(input) }} className="flex gap-2">
+        <form onSubmit={(e) => { e.preventDefault(); send(input) }}
+          className="rounded-lg border-2 border-chalk/40 bg-board-dark/60 focus-within:border-chalk-yellow">
           <label htmlFor="mate-input" className="sr-only">Message Mate</label>
-          <input id="mate-input" value={input} onChange={(e) => setInput(e.target.value)} maxLength={500} autoComplete="off"
+          <textarea id="mate-input" ref={boxRef} rows={1} value={input} onChange={(e) => setInput(e.target.value)} maxLength={MAX_MESSAGE} autoComplete="off"
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || touchOnly()) return
+              e.preventDefault()
+              send(input)
+            }}
             placeholder="Message Mate"
-            className="min-h-12 min-w-0 flex-1 rounded-sm border-2 border-chalk/40 bg-board-dark/60 px-4 font-ui text-base text-chalk placeholder:text-chalk-dim/70 focus:border-chalk-yellow focus:outline-none" />
-          <button type="submit" disabled={!input.trim() || ask.isPending}
-            className="min-h-12 rounded-sm bg-chalk-yellow px-5 font-ui font-semibold text-board-dark disabled:opacity-50">
-            Send
-          </button>
+            className="block max-h-[min(15rem,35dvh)] min-h-12 w-full resize-none overflow-y-auto bg-transparent px-4 pt-3 pb-1 font-ui text-base leading-normal text-chalk placeholder:text-chalk-dim/70 outline-none!" />
+          <div className="flex items-center justify-between gap-3 px-2 pb-2 pl-4 text-xs text-chalk-dim">
+            {input.length >= MAX_MESSAGE - 100
+              ? <span role="status" className={input.length >= MAX_MESSAGE ? 'text-chalk-yellow' : ''}>{input.length} of {MAX_MESSAGE} letters</span>
+              : <span className="pointer-coarse:invisible">Shift + Enter for a new line</span>}
+            <button type="submit" disabled={!input.trim() || ask.isPending}
+              className="min-h-11 rounded-sm bg-chalk-yellow px-5 font-ui text-base font-semibold text-board-dark disabled:opacity-50">
+              Send
+            </button>
+          </div>
         </form>
         <div className="mt-2 flex items-start justify-between gap-3 text-xs text-chalk-dim">
           <p>To answer, your message and the data it needs go to Groq, an AI service. Confirm numbers on the official portal.</p>

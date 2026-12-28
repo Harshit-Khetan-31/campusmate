@@ -1,0 +1,31 @@
+{
+  "success": true,
+  "data": {
+    "reply": "DBMS: 31/40 (77.5%) to 34/40 (85%).\nTap below to save it. Until then nothing changes.",
+    "mode": "ai",
+    "mood": "neutral",
+    "toolsUsed": [
+      "offer_totals"
+    ],
+    "suggestions": [],
+    "actions": [
+      {
+        "label": "Update DBMS to 34/40",
+        "type": "TOTALS",
+        "totals": {
+          "subjectCode": "CS301",
+          "subjectName": "DBMS",
+          "attended": 34,
+          "total": 40,
+          "adjust": true,
+          "was": {
+            "attended": 31,
+            "total": 40
+          }
+        }
+      }
+    ],
+    "note": null
+  },
+  "error": null
+}

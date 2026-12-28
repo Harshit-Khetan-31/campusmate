@@ -11,10 +11,12 @@ import com.campusmate.attendance.domain.AttendanceLedger;
 import com.campusmate.attendance.domain.AttendanceMath;
 import com.campusmate.attendance.domain.AttendanceStatus;
 import com.campusmate.attendance.domain.AttendanceZone;
+import com.campusmate.attendance.domain.TotalsUpdate;
 import com.campusmate.common.CampusMateException;
 import com.campusmate.common.ErrorCode;
 import com.campusmate.timetable.TimetableSlotRepository;
 import com.campusmate.user.UserService;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -38,16 +40,18 @@ public class AttendanceService {
     private final UserService users;
     private final CheckinService checkins;
     private final TimetableSlotRepository slots;
+    private final Clock clock;
 
     public AttendanceService(SubjectRepository subjects, AttendanceBaselineRepository baselines,
                              AttendanceRecordRepository records, UserService users, CheckinService checkins,
-                             TimetableSlotRepository slots) {
+                             TimetableSlotRepository slots, Clock clock) {
         this.slots = slots;
         this.subjects = subjects;
         this.baselines = baselines;
         this.records = records;
         this.users = users;
         this.checkins = checkins;
+        this.clock = clock;
     }
 
     public AttendanceSummary summary(long userId) {
@@ -189,6 +193,98 @@ public class AttendanceService {
                 .filter(s -> s.subjectCode().equalsIgnoreCase(code))
                 .findFirst()
                 .orElseThrow(() -> new CampusMateException(ErrorCode.NOT_FOUND, "No attendance for subject " + code + "."));
+    }
+
+    // ---------------------------------------------------------------- totals told by the student
+
+    /** Old and new figures for the student to check. Saves nothing. */
+    @Transactional(readOnly = true)
+    public AttendanceDtos.TotalsPreview previewTotals(long userId, String code, TotalsUpdate update) {
+        String subject = existing(userId, code);
+        AttendanceLedger.Counts live = live(userId, subject);
+        AttendanceLedger.Counts now = live == null ? new AttendanceLedger.Counts(0, 0) : live;
+        AttendanceLedger.Counts target = update.applyTo(now);
+        SubjectAttendance before = live == null ? null : subject(userId, subject);
+        if (!TotalsUpdate.possible(target)) {
+            return new AttendanceDtos.TotalsPreview(before, target.attended(), target.total(), null, false);
+        }
+        int p = users.threshold(userId);
+        Map<String, Subject> meta = subjectMeta(userId);
+        SubjectAttendance after = dto(subject, meta.containsKey(subject) ? meta.get(subject).getName() : subject,
+                AttendanceMath.evaluate(target.attended(), target.total(), p), p, users.clearPercent(userId), meta.get(subject), partsOf(meta));
+        LocalDate today = LocalDate.now(clock);
+        boolean upToToday = TotalsUpdate.baseline(subject, stored(userId, subject), now, target, update.adjust(), today).asOf().equals(today);
+        return new AttendanceDtos.TotalsPreview(before, target.attended(), target.total(), after, upToToday);
+    }
+
+    /** Saves new totals after the student confirmed them. Marks are kept, so {@link #undoTotals} can bring everything back. */
+    @Transactional
+    public AttendanceDtos.TotalsResult setTotals(long userId, AttendanceDtos.TotalsRequest r) {
+        String code = existing(userId, r.subjectCode());
+        AttendanceLedger.Counts target = new AttendanceLedger.Counts(r.attended(), r.total());
+        if (!TotalsUpdate.possible(target)) {
+            throw new CampusMateException(ErrorCode.VALIDATION_FAILED, "Attended (" + r.attended() + ") cannot be more than total (" + r.total() + ").");
+        }
+        AttendanceLedger.Counts live = live(userId, code);
+        if (r.was() != null && !same(live, r.was())) {
+            throw changedMeanwhile();
+        }
+        AttendanceLedger.Baseline old = stored(userId, code);
+        AttendanceLedger.Baseline next = TotalsUpdate.baseline(code, old, live == null ? new AttendanceLedger.Counts(0, 0) : live, target,
+                r.adjust(), LocalDate.now(clock));
+        store(userId, next);
+        return new AttendanceDtos.TotalsResult(summary(userId), old == null ? null : new AttendanceDtos.StoredTotals(old.attended(), old.total(), old.asOf()));
+    }
+
+    @Transactional
+    public AttendanceSummary undoTotals(long userId, AttendanceDtos.UndoTotalsRequest r) {
+        String code = existing(userId, r.subjectCode());
+        if (!same(live(userId, code), r.saved())) {
+            throw changedMeanwhile();
+        }
+        AttendanceDtos.StoredTotals p = r.previous();
+        if (p == null) {
+            baselines.findByUserIdAndSubjectCode(userId, code).ifPresent(baselines::delete);
+            baselines.flush();
+        } else if (p.attended() > p.total() || p.asOf().isAfter(LocalDate.now(clock))) {
+            throw new CampusMateException(ErrorCode.VALIDATION_FAILED, "Those earlier totals are not possible.");
+        } else {
+            store(userId, new AttendanceLedger.Baseline(code, p.attended(), p.total(), p.asOf()));
+        }
+        return summary(userId);
+    }
+
+    private void store(long userId, AttendanceLedger.Baseline b) {
+        baselines.findByUserIdAndSubjectCode(userId, b.subjectCode()).ifPresentOrElse(
+                x -> x.update(b.attended(), b.total(), b.asOf()),
+                () -> baselines.save(new AttendanceBaseline(userId, b.subjectCode(), b.attended(), b.total(), b.asOf())));
+        baselines.flush();
+    }
+
+    private AttendanceLedger.Baseline stored(long userId, String code) {
+        return toBaselines(baselines.findByUserIdAndSubjectCode(userId, code).stream().toList()).stream().findFirst().orElse(null);
+    }
+
+    /** Current figures, or null when this subject has no attendance yet. */
+    private AttendanceLedger.Counts live(long userId, String code) {
+        return AttendanceLedger.liveCounts(toBaselines(baselines.findByUserId(userId)), toMarks(records.findByUserId(userId))).get(code);
+    }
+
+    private static boolean same(AttendanceLedger.Counts live, AttendanceDtos.Figures f) {
+        return live != null && live.attended() == f.attended() && live.total() == f.total();
+    }
+
+    private static CampusMateException changedMeanwhile() {
+        return new CampusMateException(ErrorCode.VALIDATION_FAILED, "This subject changed in the meantime, so nothing was saved. Check it on the Attendance page.");
+    }
+
+    /** The code as stored, only if the student has this subject. */
+    private String existing(long userId, String code) {
+        String c = code.trim().toUpperCase(Locale.ROOT);
+        if (subjects.findByUserIdAndCode(userId, c).isEmpty() && baselines.findByUserIdAndSubjectCode(userId, c).isEmpty()) {
+            throw new CampusMateException(ErrorCode.NOT_FOUND, "No subject " + c + ".");
+        }
+        return c;
     }
 
     public WhatIfResult whatIf(long userId, String code, int attendNext, int missNext) {
