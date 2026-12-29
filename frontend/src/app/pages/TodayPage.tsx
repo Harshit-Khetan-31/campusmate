@@ -29,12 +29,14 @@ export default function TodayPage() {
   const s = summary.data!
   const find = (c: ClassItem) => s.subjects.find((x) => x.subjectCode === c.subjectCode)
   const classes = today.data?.classes ?? []
-  const next = today.data && dayOver && week.data ? nextClassDay(week.data, today.data.date) : null
+  const next = today.data && dayOver && week.data ? nextClassDay(week.data, today.data.date, today.data.lastWorkingDay) : null
   const older = pending.data?.filter((p) => p.date !== today.data?.date || !classes.some((c) => same(c, p))) ?? []
   const nextDeadline = deadlines.data?.find((d) => !d.done)
   const nextExam = exams.data?.[0]
   const waiting = summary.isError ? 'Not available right now' : 'Loading...'
-  const say = headline(today.data ? classes : undefined, find, next?.day)
+  const lastDay = today.data?.lastWorkingDay
+  const over = !!lastDay && (today.data!.date > lastDay || (today.data!.date === lastDay && dayOver)) // no classes left: "attend next 8" would be nonsense
+  const say = headline(today.data ? classes : undefined, find, next?.day, today.data?.lastWorkingDay)
 
   return (
     <div className="grid gap-8">
@@ -54,7 +56,7 @@ export default function TodayPage() {
           <Classes label={`${nice(next.day)}'s classes`} classes={next.classes} find={find} />
         </section>
       )}
-      {s.subjects.length > 0 && <Arrive order={4}><Subjects s={s} /></Arrive>}
+      {s.subjects.length > 0 && <Arrive order={4}><Subjects s={s} over={over} /></Arrive>}
 
       <div className="grid gap-x-8 gap-y-2 border-t border-chalk/20 pt-3 sm:grid-cols-2">
         <Line icon="work" tone="text-chalk-yellow">
@@ -74,18 +76,19 @@ export default function TodayPage() {
 const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`
 const same = (c: ClassItem, p: PendingCheckin) => c.subjectCode === p.subjectCode && hhmm(c.start) === hhmm(p.start)
 type Find = (c: ClassItem) => SubjectAttendance | undefined
-const mustGo = (x: SubjectAttendance | undefined) => !!x && x.status !== 'NO_CLASSES' && bunksLeft(x) === 0
+const mustGo = (x: SubjectAttendance | undefined, c: ClassItem) => !!x && x.status !== 'NO_CLASSES' && bunksLeft(x) < (c.countsAs ?? 1)
 const names = (l: string[]) => (l.length > 2 ? `${l.slice(0, 2).join(', ')} aur ${l.length - 2} aur` : l.join(' aur '))
 
 /** Mate's one line for the day. It only repeats what Java said about each subject. */
-function headline(classes: ClassItem[] | undefined, find: Find, nextDay?: string): { big: ReactNode; small: string; mood: Mood } {
+function headline(classes: ClassItem[] | undefined, find: Find, nextDay?: string, lastDay?: string | null): { big: ReactNode; small: string; mood: Mood } {
   if (!classes) return { big: 'Ek second...', small: '', mood: 'neutral' }
   const then = nextDay ? `Agli class ${nice(nextDay)} ko hai.` : ''
+  if (!nextDay && lastDay && classes.every((c) => c.nowOrNext === 'DONE')) return { big: 'Semester ki classes khatam.', small: `Last working day ${fmtDate(lastDay)}. Naya sem shuru ho toh Mate ko nayi date bata dena.`, mood: 'chill' }
   if (classes.length === 0) return { big: 'Aaj koi class nahi.', small: then, mood: 'chill' }
   const left = classes.filter((c) => c.nowOrNext !== 'DONE')
   if (left.length === 0) return { big: 'Aaj ki classes khatam.', small: then, mood: 'chill' }
-  const uniq = (f: (x: SubjectAttendance | undefined) => boolean) => [...new Set(left.filter((c) => f(find(c))).map((c) => c.subjectName))]
-  const must = uniq(mustGo), free = uniq((x) => !!x && bunksLeft(x) > 0)
+  const uniq = (f: (x: SubjectAttendance | undefined, c: ClassItem) => boolean) => [...new Set(left.filter((c) => f(find(c), c)).map((c) => c.subjectName))]
+  const must = uniq(mustGo), free = uniq((x, c) => !!x && x.status !== 'NO_CLASSES' && !mustGo(x, c))
   if (must.length) return { big: <>Aaj <span className="text-chalk-yellow">{names(must)}</span> mat chhodna.</>, small: free.length ? `${names(free)} mein bunk ki jagah hai.` : '', mood: 'nudge' }
   return free.length ? { big: 'Aaj thoda aaram hai.', small: `${names(free)} mein bunk ki jagah hai. Zaroorat ho tabhi use karna.`, mood: 'chill' } : { big: `Aaj ${left.length} class baaki hai.`, small: '', mood: 'neutral' }
 }
@@ -111,8 +114,8 @@ function Classes({ label, classes, find, pending, date }: { label: string; class
                     {ask ? <Marks onMark={(st) => mark(ask, st)} busy={busy} />
                       : done ? <p className="flex items-center gap-2 text-ink-dim">{pending && <><Icon name="check" size={18} />Done</>}</p>
                       : x && x.status !== 'NO_CLASSES' && <p className="flex min-h-11 items-center justify-between gap-3">
-                        <span className={`stamp ${mustGo(x) ? 'text-ink-red' : 'text-ink-green'}`}>{mustGo(x) ? 'Must go' : 'Can bunk'}</span>
-                        <span className="text-right text-sm text-ink-dim">{mustGo(x) ? shortAdvice(x) : `${bunksLeft(x)} left`}</span></p>}
+                        <span className={`stamp ${mustGo(x, c) ? 'text-ink-red' : 'text-ink-green'}`}>{mustGo(x, c) ? 'Must go' : 'Can bunk'}</span>
+                        <span className="text-right text-sm text-ink-dim">{mustGo(x, c) ? shortAdvice(x) : `${bunksLeft(x)} left`}</span></p>}
                   </div>
                 </div>
               </Arrive>
@@ -149,7 +152,7 @@ function OlderCheckin({ items }: { items: PendingCheckin[] }) {
   )
 }
 
-function Subjects({ s }: { s: AttendanceSummary }) {
+function Subjects({ s, over }: { s: AttendanceSummary; over: boolean }) {
   return (
     <section aria-label="Your subjects">
       <h2 className="flex justify-between gap-4 border-b border-chalk/20 pb-2 text-chalk-dim"><span>All subjects, {s.thresholdPercent}% rule</span><span>Overall <b className="text-chalk">{fmtPct(s.overall.percent)}</b></span></h2>
@@ -158,7 +161,7 @@ function Subjects({ s }: { s: AttendanceSummary }) {
           <li key={x.subjectCode} className="border-b border-chalk/20 lg:border-0">
             <Link to="/app/attendance" className="flex min-h-12 items-baseline justify-between gap-3 py-2.5 transition hover:text-chalk-yellow lg:block">
               <span className="block leading-tight text-chalk-dim">{x.subjectName}</span>
-              <span className="shrink-0 text-right lg:text-left"><b className={`text-xl lg:block lg:text-3xl ${subjectTone(x)}`}>{fmtPct(x.percent)}</b> <span className="font-hand text-lg leading-tight">{shortAdvice(x)}</span></span>
+              <span className="shrink-0 text-right lg:text-left"><b className={`text-xl lg:block lg:text-3xl ${subjectTone(x)}`}>{fmtPct(x.percent)}</b> <span className="font-hand text-lg leading-tight">{over ? `${x.attended} of ${x.total}` : shortAdvice(x)}</span></span>
             </Link>
           </li>
         ))}
@@ -175,9 +178,12 @@ const WEEK = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'
 const nice = (day: string) => day[0] + day.slice(1).toLowerCase()
 
 /** The next weekday after `date` that has classes in the weekly timetable. */
-function nextClassDay(week: Week, date: string): { day: string; classes: ClassItem[] } | null {
+function nextClassDay(week: Week, date: string, lastDay: string | null): { day: string; classes: ClassItem[] } | null {
   const from = (new Date(date + 'T00:00:00').getDay() + 6) % 7
   for (let i = 1; i <= 7; i++) {
+    const d = new Date(date + 'T00:00:00')
+    d.setDate(d.getDate() + i)
+    if (lastDay && d > new Date(lastDay + 'T00:00:00')) return null
     const day = WEEK[(from + i) % 7]
     const classes = week.days[day]
     if (classes?.length) return { day, classes }

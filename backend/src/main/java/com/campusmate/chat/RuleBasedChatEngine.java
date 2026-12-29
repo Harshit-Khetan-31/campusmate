@@ -11,6 +11,16 @@ import com.campusmate.attendance.domain.AttendanceStatus;
 import com.campusmate.chat.ChatDtos.Action;
 import com.campusmate.chat.ChatDtos.Brief;
 import com.campusmate.chat.ChatDtos.ChatReply;
+import com.campusmate.attendance.SemesterService.ClassCount;
+import com.campusmate.attendance.SemesterService.FitOption;
+import com.campusmate.attendance.SemesterService.FitStatus;
+import com.campusmate.attendance.SemesterService.Outlook;
+import com.campusmate.attendance.SemesterService.PercentFit;
+import com.campusmate.attendance.SemesterService.SubjectCount;
+import com.campusmate.attendance.SemesterService.SubjectOutlook;
+import com.campusmate.attendance.domain.TotalsUpdate;
+import com.campusmate.chat.ChatDtos.LabCount;
+import com.campusmate.chat.ChatDtos.LastDay;
 import com.campusmate.chat.ChatDtos.Totals;
 import com.campusmate.chat.ChatDtos.Turn;
 import com.campusmate.common.CampusMateException;
@@ -115,7 +125,12 @@ public class RuleBasedChatEngine implements ChatEngine {
     private ChatReply route(long userId, String original, String m, List<Turn> history) {
         Optional<List<TotalsText.Ask>> totals = totalsIn(userId, original, history);
         if (totals.isPresent()) {
-            return totals(userId, totals.get(), List.of());
+            ChatReply figures = totals(userId, totals.get(), List.of());
+            return lastDayIn(original).map(d -> join(List.of(lastDay(userId, d), figures), mode())).orElse(figures);
+        }
+        Optional<ChatReply> counting = counting(userId, original, m);
+        if (counting.isPresent()) {
+            return counting.get();
         }
         if (CHANGE.matcher(m).find() && has(m, "exam", "exams", "test", "quiz", "deadline", "deadlines", "assignment", "assignments", "marks", "grade", "grades", "cgpa", "sgpa",
                 "result", "results", "timetable", "schedule", "holiday", "holidays")) {
@@ -294,6 +309,9 @@ public class RuleBasedChatEngine implements ChatEngine {
     /** today, tomorrow, the day after, or the next such weekday. "kal" is read as tomorrow: past days are not planned. */
     private Optional<LocalDate> day(String m) {
         LocalDate today = tools.today();
+        if (aheadIn(m) != null) { // "on 5 jan"
+            return Optional.of(aheadIn(m));
+        }
         if (has(m, "parso", "day after tomorrow")) {
             return Optional.of(today.plusDays(2));
         }
@@ -447,7 +465,7 @@ public class RuleBasedChatEngine implements ChatEngine {
         }
         // Only subjects with a spare bunk for every class of theirs that day
         List<String> free = plan.perSubject().stream()
-                .filter(b -> b.remainingBudget() > 0 && classes.stream().filter(c -> c.subjectCode().equals(b.subjectCode())).count() <= b.remainingBudget())
+                .filter(b -> b.remainingBudget() > 0 && classes.stream().filter(c -> c.subjectCode().equals(b.subjectCode())).mapToInt(SkipPlanner.ClassDecision::countsAs).sum() <= b.remainingBudget())
                 .map(b -> nameOf(s, b.subjectCode())).toList();
         String keep = String.join(", ", must);
         return reply(t("Not the whole day. Don't skip " + keep + " " + when + "." + (free.isEmpty() ? "" : " You can skip " + String.join(" and ", free) + "."),
@@ -760,17 +778,42 @@ public class RuleBasedChatEngine implements ChatEngine {
         ClassItem c = todays.stream().filter(i -> i.nowOrNext() != TimetableService.When.LATER).reduce((a, b) -> b).orElse(todays.get(0));
         String done = switch (status) { case WENT -> "went"; case BUNKED -> "bunked"; case CANCELLED -> "cancelled"; };
         Action button = Action.checkin("Mark " + c.subjectName() + " (" + c.start() + ") as " + done, new CheckinEntry(t.date(), c.start(), c.subjectCode(), status));
-        return new Offer(button, status == CheckinStatus.BUNKED ? tools.whatIf(userId, c.subjectCode(), 0, 1).after() : null);
+        return new Offer(button, status == CheckinStatus.BUNKED ? tools.whatIf(userId, c.subjectCode(), 0, c.countsAs()).after() : null);
     }
 
     // ---------------------------------------------------------------- new totals told by the student
 
-    private Optional<List<TotalsText.Ask>> totalsIn(long userId, String message, List<Turn> history) {
+    Optional<List<TotalsText.Ask>> totalsIn(long userId, String message, List<Turn> history) {
         if (!message.matches("(?is).*(?:\\d|class|lecture|attend|board|total).*")) { // most messages: no need to load anything
             return Optional.empty();
         }
         AttendanceSummary s = tools.attendanceSummary(userId);
-        return TotalsText.read(message, withoutAttendanceToo(userId, s), lastSubject(history, s));
+        List<SubjectAttendance> all = withoutAttendanceToo(userId, s);
+        Optional<List<TotalsText.Ask>> now = TotalsText.read(message, all, lastSubject(history, s), tools.today());
+        return now.filter(x -> !x.isEmpty()).isPresent() ? now : carried(all, message, history).or(() -> now);
+    }
+
+    Optional<List<TotalsText.Ask>> carried(long userId, String message, List<Turn> history) {
+        return carried(withoutAttendanceToo(userId, tools.attendanceSummary(userId)), message, history);
+    }
+
+    /** "It's updated till 30 Dec, count the classes in both", after "dst is 87%, oops is 86%": the date belongs to the percentages of a moment ago. */
+    private Optional<List<TotalsText.Ask>> carried(List<SubjectAttendance> all, String message, List<Turn> history) {
+        List<LocalDate> dates = SpokenDate.all(message, tools.today());
+        if (dates.isEmpty() || !message.matches("(?is).*\\b(?:updated?|till?|until|upto|up to|tak)\\b.*")
+                || message.matches("(?is).*\\b(?:left|bachi|exams?|due|bunk|how many|how much|kitn[aei])\\b.*")) {
+            return Optional.empty();
+        }
+        for (int i = history.size() - 1; i >= 0; i--) {
+            if (history.get(i).fromStudent()) {
+                List<TotalsText.Ask> before = TotalsText.read(history.get(i).text() + " update", all, Optional.empty(), tools.today()).orElse(List.of()).stream()
+                        .filter(a -> a.percent() != null).map(a -> new TotalsText.Ask(a.subjectCode(), null, a.percent(), dates.get(dates.size() - 1))).toList();
+                if (!before.isEmpty()) {
+                    return Optional.of(before);
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /** Also the subjects that only come from the timetable: their first totals can be told to Mate too. */
@@ -793,44 +836,66 @@ public class RuleBasedChatEngine implements ChatEngine {
         List<SubjectAttendance> known = withoutAttendanceToo(userId, tools.attendanceSummary(userId));
         List<String> lines = new ArrayList<>(), missing = new ArrayList<>();
         List<Action> buttons = new ArrayList<>();
-        boolean percent = false, upToToday = false;
+        LocalDate upTo = null, today = tools.today();
+        boolean counted = false, future = false;
         for (TotalsText.Ask a : perSubject.values()) {
             SubjectAttendance now = known.stream().filter(x -> x.subjectCode().equalsIgnoreCase(a.subjectCode())).findFirst().orElse(null);
             if (now == null) {
                 continue;
             }
-            String name = shortName(now);
+            String name = shortName(now), figures = now.total() == 0 ? "" : t(" (now ", " (abhi ") + now.attended() + "/" + now.total() + ")";
+            future |= a.until() != null && a.until().isAfter(today);
+            if (a.update() == null && a.percent() == null) {
+                missing.add(name + figures);
+                continue;
+            }
             if (a.update() == null) {
-                missing.add(name + (now.total() == 0 ? "" : t(" (now ", " (abhi ") + now.attended() + "/" + now.total() + ")"));
-                percent |= a.percent();
+                PercentFit f = tools.fitPercent(userId, now.subjectCode(), a.percent(), a.until());
+                String percent = a.percent().stripTrailingZeros().toPlainString() + "%", till = until(f.until());
+                if (f.status() != FitStatus.OK) {
+                    lines.add(switch (f.status()) {
+                        case NO_TIMETABLE -> name + t(" isn't in your timetable, so I can't count its classes.", " tere timetable mein nahi hai, toh iski classes count nahi kar sakta.");
+                        case NOTHING_FITS -> t("For " + name + " I count " + classes(f.countedTotal()) + " " + till + ", and that can't give " + percent + ".",
+                                name + " ki " + till + " " + classes(f.countedTotal()) + " banti hain, aur usse " + percent + " nahi aata.");
+                        default -> t("I have no class totals for " + name + " yet, so a percentage isn't enough.", name + " ke class totals abhi mere paas nahi hain, sirf percentage se nahi hoga.");
+                    });
+                    missing.add(name + figures);
+                    continue;
+                }
+                counted = true;
+                if (f.options().stream().anyMatch(o -> o.extra() != 0)) {
+                    lines.add(t("For " + name + " I count " + classes(f.countedTotal()) + " " + till + ", but no count out of " + f.countedTotal() + " shows as " + percent + ". ",
+                            name + " ki " + till + " " + classes(f.countedTotal()) + " banti hain, par " + f.countedTotal() + " mein se kisi se " + percent + " nahi aata. ")
+                            + f.options().stream().map(o -> t("With " + Math.abs(o.extra()) + (o.extra() > 0 ? " more" : " fewer") + " it would be ", Math.abs(o.extra()) + (o.extra() > 0 ? " zyada" : " kam") + " ho toh ")
+                                    + o.attended() + "/" + o.total() + " (" + pct(o.percent()) + ")").collect(Collectors.joining(t(", or ", ", ya "))) + t(". Check the total on your portal.", ". Portal pe total dekh le."));
+                } else if (f.options().size() > 1) {
+                    lines.add(name + t(" at ", " ka ") + percent + t(" can be ", " ") + f.options().stream().map(o -> o.attended() + "/" + o.total()).collect(Collectors.joining(t(" or ", " ya ")))
+                            + t(". Pick the one your portal shows.", " ho sakta hai. Jo portal pe hai wo chun."));
+                } else {
+                    lines.add(added(name, f, today));
+                }
+                for (FitOption o : f.options()) {
+                    offer(userId, now, name, TotalsUpdate.set(o.attended(), o.total()), f.until(), f.options().size() == 1 && o.extra() == 0, lines, buttons);
+                }
                 continue;
             }
-            TotalsPreview p = tools.previewTotals(userId, now.subjectCode(), a.update());
-            String to = p.attended() + "/" + p.total();
-            if (p.after() == null) {
-                lines.add(name + " " + to + t(" can't be right: attended can't be more than the total. Check it once?", " sahi nahi ho sakta, attended total se zyada hai. Ek baar check kar le."));
-                continue;
+            LocalDate asOf = a.until() == null || a.until().isAfter(today) ? null : a.until();
+            TotalsPreview p = offer(userId, now, name, a.update(), asOf, true, lines, buttons);
+            if (p != null && (!a.update().adjust() || p.upToToday())) {
+                upTo = asOf == null ? today : asOf;
             }
-            SubjectAttendance b = p.before();
-            if (b != null && b.attended() == p.attended() && b.total() == p.total()) {
-                lines.add(name + t(" is already ", " pehle se ") + to + t(".", " hai."));
-                continue;
-            }
-            String after = to + " (" + pct(p.after().percent()) + ")";
-            lines.add(name + ": " + (b == null ? after : b.attended() + "/" + b.total() + " (" + pct(b.percent()) + ")" + t(" to ", " se ") + after) + ".");
-            upToToday |= p.upToToday();
-            buttons.add(Action.totals("Update " + name + t(" to ", ": ") + to, new Totals(now.subjectCode(), now.subjectName(), p.attended(), p.total(),
-                    a.update().adjust(), b == null ? null : new Figures(b.attended(), b.total()))));
+        }
+        if (future) {
+            lines.add(t("That date hasn't come yet, so I counted up to today.", "Wo date abhi aayi nahi, toh aaj tak count kiya hai."));
         }
         if (!buttons.isEmpty()) {
-            lines.add((upToToday ? t("These count as your totals up to today, including classes you haven't marked. ", "Ye aaj tak ke total maane jayenge, jo classes mark nahi ki wo bhi inme gini jayengi. ") : "")
+            lines.add((upTo != null ? t("These count as your totals " + until(upTo) + ", including classes you haven't marked. ", "Ye " + until(upTo) + " ke total maane jayenge, jo classes mark nahi ki wo bhi inme gini jayengi. ") : "")
+                    + (counted ? t("Counted from your timetable, so extra or cancelled classes can change it. ", "Ye tere timetable se gina hai, extra ya cancelled classes se farak pad sakta hai. ") : "")
                     + t("Tap below to save. Until then nothing changes.", "Neeche tap karega tabhi save hoga."));
         }
         if (!missing.isEmpty()) {
             String list = String.join(", ", missing);
-            lines.add(percent ? t("A percentage alone isn't enough, because I save classes. How many classes did you attend, out of how many? " + list + ".",
-                    "Sirf percentage se nahi hoga, main classes save karta hoon. Kitni mein se kitni attend ki? " + list + ".")
-                    : t("How many classes did you attend, out of how many? " + list + ".", "Kitni mein se kitni classes attend ki? " + list + "."));
+            lines.add(t("How many classes did you attend, out of how many? " + list + ".", "Kitni mein se kitni classes attend ki? " + list + "."));
         }
         if (!unknown.isEmpty()) {
             lines.add(String.join(", ", unknown) + t("? I can't find that in your subjects.", "? Ye tere subjects mein nahi mila."));
@@ -839,6 +904,291 @@ public class RuleBasedChatEngine implements ChatEngine {
             lines.add(t("Sure. Tell me the subject, and how many classes you attended out of how many.", "Haan, bata. Kaunsa subject, aur kitni mein se kitni classes attend ki?"));
         }
         return new ChatReply(String.join("\n", lines), mode(), Mood.NEUTRAL.wire(), List.of("offer_totals"), List.of(), List.copyOf(buttons), null);
+    }
+
+    /** One Update button, with its old and new figures as a line when {@code say}. Null when there is nothing to save. */
+    private TotalsPreview offer(long userId, SubjectAttendance now, String name, TotalsUpdate update, LocalDate asOf, boolean say, List<String> lines, List<Action> buttons) {
+        TotalsPreview p = tools.previewTotals(userId, now.subjectCode(), update, asOf);
+        String to = p.attended() + "/" + p.total();
+        if (p.after() == null) {
+            lines.add(name + " " + to + t(" can't be right: attended can't be more than the total. Check it once?", " sahi nahi ho sakta, attended total se zyada hai. Ek baar check kar le."));
+            return null;
+        }
+        SubjectAttendance b = p.before();
+        if (b != null && b.attended() == p.board().attended() && b.total() == p.board().total() && asOf == null) {
+            lines.add(name + t(" is already ", " pehle se ") + to + t(".", " hai."));
+            return null;
+        }
+        String after = to + " (" + pct(p.after().percent()) + ")";
+        if (say) {
+            lines.add(name + ": " + (b == null ? after : b.attended() + "/" + b.total() + " (" + pct(b.percent()) + ")" + t(" to ", " se ") + after) + ".");
+        }
+        if (p.board().total() != p.total() || p.board().attended() != p.attended()) {
+            lines.add(t("With the classes you marked after that, " + to + " becomes " + p.board().attended() + "/" + p.board().total() + " on your board.",
+                    "Uske baad ki marked classes milake " + to + " board pe " + p.board().attended() + "/" + p.board().total() + " dikhega."));
+        }
+        buttons.add(Action.totals("Update " + name + t(" to ", ": ") + to, new Totals(now.subjectCode(), now.subjectName(), p.attended(), p.total(),
+                update.adjust(), asOf, b == null ? null : new Figures(b.attended(), b.total()))));
+        return p;
+    }
+
+    /** "3 DST classes after 20 Dec, up to 30 Dec." */
+    private String added(String name, PercentFit f, LocalDate today) {
+        String since = DAY.format(f.countedFrom());
+        if (f.classesAdded() == 0) {
+            return t("No " + name + " classes since your last totals (" + since + ").", name + " ki last total (" + since + ") ke baad koi class nahi thi.");
+        }
+        return f.classesAdded() > 0 ? t("I count " + f.classesAdded() + " more " + name + (f.classesAdded() == 1 ? " class" : " classes") + " after " + since + ", " + until(f.until()) + ".",
+                since + " ke baad " + until(f.until()) + " " + name + " ki " + classes(f.classesAdded()) + " aur hui.")
+                : t("Your totals were from " + since + ", so I took off " + classes(-f.classesAdded()) + " after " + DAY.format(f.until()) + " for " + name + ".",
+                "Tere totals " + since + " ke the, toh " + DAY.format(f.until()) + " ke baad ki " + classes(-f.classesAdded()) + " " + name + " se hata di.");
+    }
+
+    private static String classes(int n) {
+        return n + (n == 1 ? " class" : " classes");
+    }
+
+    private String until(LocalDate d) {
+        boolean today = d.equals(tools.today());
+        return t("up to " + (today ? "today" : DAY.format(d)), (today ? "aaj" : DAY.format(d)) + " tak");
+    }
+
+    // ---------------------------------------------------------------- counting classes
+
+    /** Several answers of Java in one message, with all their buttons. */
+    static ChatReply join(List<ChatReply> parts, String mode) {
+        return new ChatReply(parts.stream().map(ChatReply::reply).distinct().collect(Collectors.joining("\n")), mode, Mood.NEUTRAL.wire(),
+                parts.stream().flatMap(p -> p.toolsUsed().stream()).distinct().toList(), List.of(), parts.stream().flatMap(p -> p.actions().stream()).toList(), null);
+    }
+
+    /** The date in "last working day was 30 Dec". Empty for a question, an "if" or an exam. */
+    Optional<LocalDate> lastDayIn(String message) {
+        String m = Words.normalise(message);
+        List<LocalDate> dates = SpokenDate.all(message, tools.today());
+        return dates.isEmpty() || !LAST_DAY.matcher(message.toLowerCase(Locale.ROOT)).find()
+                || has(m, "if", "agar", "when", "kab", "exam", "exams", "how many", "kitni", "kitne") ? Optional.empty() : Optional.of(dates.get(dates.size() - 1));
+    }
+
+    /** "When does the sem end?" Only the student knows that day, so it is the saved one or a question back. */
+    Optional<ChatReply> semesterEnd(long userId, String message, boolean inEnglish) {
+        String m = Words.normalise(message);
+        if (!has(m, "when", "kab") || !LAST_DAY.matcher(message.toLowerCase(Locale.ROOT)).find() || !SpokenDate.all(message, tools.today()).isEmpty()
+                || has(m, "exam", "exams", "kal", "tomorrow", "how many", "kitni", "kitne")) {
+            return Optional.empty();
+        }
+        RuleBasedChatEngine in = in(inEnglish);
+        LocalDate d = tools.lastWorkingDay(userId);
+        String day = d == null ? "" : DAY.format(d);
+        return Optional.of(in.reply(d == null ? in.t("You haven't told me the last working day yet. Give me the date and I'll count everything up to it.", "Last working day abhi mere paas nahi hai. Date bata de, phir wahan tak sab gin dunga.")
+                : d.isBefore(tools.today()) ? in.t("Classes are over: the last working day was " + day + ".", "Classes khatam ho chuki hain, last working day " + day + " tha.")
+                : in.t("Your last working day is " + day + ".", "Last working day " + day + " hai."), Mood.NEUTRAL, List.of("semester_outlook")));
+    }
+
+    private static final Pattern PAST = Pattern.compile("\\b(?:happened|happend|held|so far|till now|ab tak|hui|hue|hua|ho gayi|ho chuki)\\b");
+
+    /** "How many classes happened this month" ends today, not on the 31st. */
+    LocalDate countTo(String message, LocalDate to) {
+        return to.isAfter(tools.today()) && PAST.matcher(message.toLowerCase(Locale.ROOT)).find() ? tools.today() : to;
+    }
+
+    /** "Classes left": then also what can be missed belongs in the answer, not only a count. */
+    static boolean asksWhatIsLeft(String message) {
+        return has(Words.normalise(message), "left", "remaining", "bachi", "bache", "baki", "baaki");
+    }
+
+    /** The day in "how many are left till 20 Jan". "Left as of today" gives none: then the last working day counts. */
+    LocalDate aheadIn(String message) {
+        return SpokenDate.all(message, tools.today()).stream().filter(d -> d.isAfter(tools.today())).reduce((a, b) -> b).orElse(null);
+    }
+
+    ChatReply lastDay(long userId, LocalDate date, boolean inEnglish) {
+        return in(inEnglish).lastDay(userId, date);
+    }
+
+    /** "Last working day was 30 Dec": one button, nothing saved. */
+    private ChatReply lastDay(long userId, LocalDate date) {
+        LocalDate was = tools.lastWorkingDay(userId), today = tools.today();
+        String day = DAY.format(date);
+        if (date.isBefore(today.minusYears(1)) || date.isAfter(today.plusYears(1))) {
+            return reply(t("That date looks off. When is the last working day?", "Ye date sahi nahi lag rahi. Last working day kab hai?"), Mood.NEUTRAL, List.of("offer_last_working_day"));
+        }
+        if (date.equals(was)) {
+            return reply(t("Yes, I have " + day + " as your last working day.", "Haan, last working day " + day + " hi hai mere paas."), Mood.NEUTRAL, List.of("offer_last_working_day"));
+        }
+        String text = t("Last working day: " + day + (was == null ? "" : " (I had " + DAY.format(was) + ")") + ". After that I won't count, ask about or plan any classes. Tap below to save it.",
+                "Last working day: " + day + (was == null ? "" : " (pehle " + DAY.format(was) + " tha)") + ". Uske baad ki classes na count hongi na plan. Neeche tap karega tabhi save hoga.");
+        return new ChatReply(text, mode(), Mood.NEUTRAL.wire(), List.of("offer_last_working_day"), List.of(),
+                List.of(Action.lastDay(t("Save ", "Save: ") + day + t(" as last working day", ""), new LastDay(date, was))), null);
+    }
+
+    ChatReply labCount(long userId, String code, int countsAs, boolean inEnglish) {
+        return in(inEnglish).labCount(userId, code, countsAs);
+    }
+
+    /** "OOPS lab counts as 2": one button, nothing saved. */
+    private ChatReply labCount(long userId, String code, int countsAs) {
+        SubjectAttendance x = withoutAttendanceToo(userId, tools.attendanceSummary(userId)).stream().filter(s -> s.subjectCode().equalsIgnoreCase(code)).findFirst().orElse(null);
+        Integer was = x == null ? null : tools.labCount(userId, x.subjectCode());
+        String name = x == null ? code : shortName(x);
+        List<String> used = List.of("offer_lab_count");
+        if (was == null) {
+            return reply(t("I don't see a lab for " + name + " in your timetable.", name + " ki koi lab tere timetable mein nahi dikh rahi."), Mood.NEUTRAL, used);
+        }
+        if (countsAs < 1 || countsAs > 4) {
+            return reply(t("One lab can count as 1 to 4 attendances. Which is it for " + name + "?", "Ek lab ki 1 se 4 attendance ho sakti hai. " + name + " ki kitni?"), Mood.NEUTRAL, used);
+        }
+        String n = countsAs + (countsAs == 1 ? " attendance" : " attendances");
+        if (was == countsAs) {
+            return reply(t("One " + name + " lab already counts as " + n + ".", name + " ki ek lab pehle se " + n + " ginti hai."), Mood.NEUTRAL, used);
+        }
+        return new ChatReply(t("One " + name + " lab will count as " + n + " instead of " + was + ". Your saved totals stay, but labs you marked one by one are counted again. Tap below to save it.",
+                name + " ki ek lab " + was + " ki jagah " + n + " ginegi. Saved totals wahi rahenge, par jo labs alag se mark ki hain wo phir se ginengi. Neeche tap karega tabhi save hoga."),
+                mode(), Mood.NEUTRAL.wire(), used, List.of(), List.of(Action.labCount(t("Count " + name + " lab as ", name + " lab: ") + countsAs, new LabCount(x.subjectCode(), x.subjectName(), countsAs, was))), null);
+    }
+
+    ChatReply count(long userId, String code, LocalDate from, LocalDate to, boolean inEnglish) {
+        return in(inEnglish).count(userId, code, from, to);
+    }
+
+    /** "How many DST classes from 1 to 30 Dec?" from null = since the stored totals. */
+    private ChatReply count(long userId, String code, LocalDate from, LocalDate to) {
+        ClassCount c = tools.countClasses(userId, code, from, to);
+        List<String> used = List.of("count_classes");
+        if (c.subjects().isEmpty() || c.subjects().stream().allMatch(SubjectCount::noTimetable)) {
+            return reply(t("That subject isn't in your timetable, so I can't count its classes.", "Ye subject tere timetable mein nahi hai, toh count nahi kar sakta."), Mood.NEUTRAL, used);
+        }
+        String end = until(c.to());
+        List<String> lines = new ArrayList<>();
+        if (from != null && c.subjects().size() > 1) {
+            lines.add(t("From " + DAY.format(from) + " " + end + ": ", DAY.format(from) + " se " + end + ": ")
+                    + c.subjects().stream().map(s -> plain(s.subjectName()) + " " + s.classes()).collect(Collectors.joining(", ")) + ".");
+        } else {
+            for (SubjectCount s : c.subjects()) {
+                String name = plain(s.subjectName());
+                lines.add(s.from() == null ? t(name + ": from which date should I count?", name + ": kis date se count karu?")
+                        : from != null ? t(name + ": " + classes(s.classes()) + " from " + DAY.format(from) + " " + end + ".", name + ": " + DAY.format(from) + " se " + end + " " + classes(s.classes()) + ".")
+                        : t(name + ": " + classes(s.classes()) + " since your totals of " + DAY.format(s.from().minusDays(1)) + ", " + end + ".",
+                        name + ": " + DAY.format(s.from().minusDays(1)) + " ke totals ke baad " + end + " " + classes(s.classes()) + "."));
+            }
+        }
+        int cancelled = c.subjects().stream().mapToInt(SubjectCount::cancelled).sum();
+        List<String> without = new ArrayList<>();
+        if (!c.holidays().isEmpty()) {
+            without.add(t("holidays (", "holidays (") + c.holidays().stream().limit(5).map(DAY::format).collect(Collectors.joining(", ")) + (c.holidays().size() > 5 ? ", ..." : "") + ")");
+        }
+        if (cancelled > 0) {
+            without.add(cancelled + " cancelled");
+        }
+        if (!without.isEmpty()) {
+            lines.add(t("Not counted: ", "Isme nahi gina: ") + String.join(t(" and ", " aur "), without) + ".");
+        }
+        if (c.to().isBefore(to)) {
+            lines.add(t("Your last working day is " + DAY.format(c.to()) + ", so I stopped there.", "Last working day " + DAY.format(c.to()) + " hai, toh wahin tak gina."));
+        }
+        lines.add(t("This is from your timetable, extra classes aren't in it.", "Ye timetable se hai, extra classes isme nahi hain."));
+        return reply(String.join("\n", lines), Mood.NEUTRAL, used);
+    }
+
+    ChatReply outlook(long userId, String code, LocalDate until, boolean inEnglish) {
+        return in(inEnglish).outlook(userId, code, until);
+    }
+
+    /** "How many classes are left, what is the best I can reach?" until null = the last working day. */
+    private ChatReply outlook(long userId, String code, LocalDate until) {
+        Outlook o = tools.outlook(userId, code, until);
+        List<String> used = List.of("semester_outlook");
+        if (o.until() == null) {
+            return reply(t("When is your last working day? Tell me the date and I'll count what's left.", "Last working day kab hai? Date bata de, phir bachi hui classes gin dunga."), Mood.NEUTRAL, used);
+        }
+        List<SubjectOutlook> list = o.subjects().stream().filter(s -> !s.noTimetable()).toList();
+        if (list.isEmpty()) {
+            return reply(t("That subject isn't in your timetable, so I can't count its classes.", "Ye subject tere timetable mein nahi hai, toh count nahi kar sakta."), Mood.NEUTRAL, used);
+        }
+        String end = until(o.until());
+        if (list.stream().allMatch(s -> s.left() == 0)) {
+            return reply(t("No classes left " + end + "."  + (list.size() == 1 && list.get(0).total() > 0 ? " " + plain(list.get(0).subjectName()) + " stays at " + pct(list.get(0).percent()) + "." : ""),
+                    up(end) + " koi class nahi bachi." + (list.size() == 1 && list.get(0).total() > 0 ? " " + plain(list.get(0).subjectName()) + " " + pct(list.get(0).percent()) + " pe rahega." : ""))
+                    + (o.until().equals(o.lastWorkingDay()) ? t(" New semester? Tell me its last working day.", " Naya sem shuru? Uska last working day bata de.") : ""), Mood.NEUTRAL, used);
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add(t("Classes left ", "Bachi hui classes, ") + end + ":");
+        for (SubjectOutlook s : list) {
+            String goal = s.goalPercent() + "%";
+            lines.add(plain(s.subjectName()) + ": " + s.left() + (s.left() == 0 ? "." : t(", best possible ", ", zyada se zyada ") + pct(s.bestPercent()) + ". "
+                    + (!s.reachable() ? t(goal + " is out of reach this sem.", goal + " is sem nahi ho payega.")
+                    : s.mustAttend() == 0 ? t("You stay at " + goal + " or more even if you miss all of them.", "Sab miss karne pe bhi " + goal + " ya upar rahega.")
+                    : s.canMiss() == 0 ? t("Attend all of them for " + goal + ".", goal + " ke liye sab attend karni hain.")
+                    : t("Attend " + s.mustAttend() + " for " + goal + ", so you can miss " + s.canMiss() + ".", goal + " ke liye " + s.mustAttend() + " attend kar, " + s.canMiss() + " miss kar sakte ho."))));
+        }
+        lines.add(t("This is from your timetable and holidays, so it's an estimate.", "Ye timetable aur holidays se nikala hai, toh estimate hai."));
+        return reply(String.join("\n", lines), Mood.NEUTRAL, used);
+    }
+
+    /** "Operating Systems" -> "OS", as in the other answers. */
+    private static String plain(String subjectName) {
+        return shortName(new SubjectAttendance(subjectName, subjectName, 0, 0, null, AttendanceStatus.NO_CLASSES, 0, 0, true));
+    }
+
+    private static final Pattern LAST_DAY = Pattern.compile("\\b(?:last (?:working )?day|(?:sem|semester|classes) .*\\b(?:ends?|ended|ending|over|finish(?:ed|es)?|khatam|khtm))\\b");
+    private static final Pattern LAB_COUNTS = Pattern.compile("\\blabs?\\b.*\\b(?:counts?|counted|attendances?|gin\\w*|as)\\b.*?\\b([1-9]|one|two|three|four|ek|do|teen|char|double)\\b|\\b([1-9]|one|two|three|four|ek|do|teen|char|double)\\s+attendances?\\b.*\\blabs?\\b");
+
+    /** Counting questions and the two settings behind them. Empty when the message is about something else. */
+    private Optional<ChatReply> counting(long userId, String original, String m) {
+        Optional<ChatReply> end = semesterEnd(userId, original, english);
+        if (end.isPresent()) {
+            return end;
+        }
+        String raw = original.toLowerCase(Locale.ROOT);
+        boolean ask = has(m, "how many", "kitni", "kitne", "count", "number of", "no of");
+        boolean classes = has(m, "class", "classes", "lecture", "lectures", "labs");
+        boolean left = asksWhatIsLeft(m);
+        boolean best = has(m, "highest", "max", "maximum", "best possible", "zyada se zyada") && has(m, "percent", "percentage", "attendance", "reach", "possible", "%");
+        List<LocalDate> dates = SpokenDate.all(original, tools.today());
+        Matcher lab = LAB_COUNTS.matcher(raw);
+        boolean labRule = !ask && lab.find();
+        boolean lastDay = !ask && !best && lastDayIn(original).isPresent();
+        if (!labRule && !lastDay && !best && !(ask && classes && (!has(m, BUNK) || (left && aheadIn(original) != null)) && (left || !dates.isEmpty() || period(m).isPresent() || LAST_DAY.matcher(raw).find()))) {
+            return Optional.empty();
+        }
+        if (lastDay) {
+            return Optional.of(lastDay(userId, dates.get(dates.size() - 1)));
+        }
+        String code = SubjectMatcher.match(m, withoutAttendanceToo(userId, tools.attendanceSummary(userId))).map(SubjectAttendance::subjectCode).orElse(null);
+        if (labRule) {
+            String n = lab.group(1) != null ? lab.group(1) : lab.group(2);
+            int value = switch (n) { case "one", "ek" -> 1; case "two", "do", "double" -> 2; case "three", "teen" -> 3; case "four", "char" -> 4; default -> Integer.parseInt(n); };
+            return code == null ? Optional.empty() : Optional.of(labCount(userId, code, value));
+        }
+        LocalDate today = tools.today();
+        if (best || left || (dates.isEmpty() && period(m).isEmpty())) {
+            return Optional.of(outlook(userId, code, period(m).map(p -> p[1]).orElse(aheadIn(original))));
+        }
+        if (dates.isEmpty()) {
+            return Optional.of(count(userId, code, period(m).get()[0], countTo(original, period(m).get()[1])));
+        }
+        LocalDate first = dates.get(0), last = dates.get(dates.size() - 1);
+        boolean since = has(m, "since", "from", "after", "se");
+        return Optional.of(dates.size() > 1 ? count(userId, code, first.isBefore(last) ? first : last, first.isBefore(last) ? last : first)
+                : first.isAfter(today) && countTo(original, first).equals(first) ? count(userId, code, today, first) : since && !first.isAfter(today) ? count(userId, code, first, today) : count(userId, code, null, countTo(original, first)));
+    }
+
+    /** "this week", "next month": first and last day. */
+    private Optional<LocalDate[]> period(String m) {
+        LocalDate today = tools.today(), monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        if (has(m, "this week", "is week", "is hafte")) {
+            return Optional.of(new LocalDate[]{monday, monday.plusDays(6)});
+        }
+        if (has(m, "next week", "agle week", "agle hafte")) {
+            return Optional.of(new LocalDate[]{monday.plusDays(7), monday.plusDays(13)});
+        }
+        if (has(m, "this month", "is month", "is mahine")) {
+            return Optional.of(new LocalDate[]{today.withDayOfMonth(1), today.with(TemporalAdjusters.lastDayOfMonth())});
+        }
+        if (has(m, "next month", "agle month", "agle mahine")) {
+            LocalDate next = today.plusMonths(1);
+            return Optional.of(new LocalDate[]{next.withDayOfMonth(1), next.with(TemporalAdjusters.lastDayOfMonth())});
+        }
+        return Optional.empty();
     }
 
     private static boolean isConfirmation(String m) {

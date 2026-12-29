@@ -5,11 +5,9 @@ import com.campusmate.attendance.AttendanceDtos.CheckinStatus;
 import com.campusmate.attendance.AttendanceDtos.PendingCheckin;
 import com.campusmate.attendance.AttendanceDtos.RecentCheckin;
 import com.campusmate.attendance.domain.AttendanceLedger;
+import com.campusmate.attendance.domain.ClassCalendar;
 import com.campusmate.common.CampusMateException;
 import com.campusmate.common.ErrorCode;
-import com.campusmate.planner.Holiday;
-import com.campusmate.planner.HolidayRepository;
-import com.campusmate.timetable.TimetableSlotRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -32,36 +30,32 @@ public class CheckinService {
     private final AttendanceRecordRepository records;
     private final AttendanceBaselineRepository baselines;
     private final SubjectRepository subjects;
-    private final TimetableSlotRepository timetable;
-    private final HolidayRepository holidays;
+    private final CalendarService calendars;
     private final Clock clock;
 
     public CheckinService(AttendanceRecordRepository records, AttendanceBaselineRepository baselines,
-                          SubjectRepository subjects, TimetableSlotRepository timetable,
-                          HolidayRepository holidays, Clock clock) {
+                          SubjectRepository subjects, CalendarService calendars, Clock clock) {
         this.records = records;
         this.baselines = baselines;
         this.subjects = subjects;
-        this.timetable = timetable;
-        this.holidays = holidays;
+        this.calendars = calendars;
         this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public List<PendingCheckin> pending(long userId) {
-        return pending(userId, baselines.findByUserId(userId), records.findByUserId(userId), names(userId));
+        return pending(calendars.of(userId), baselines.findByUserId(userId), records.findByUserId(userId), names(userId));
     }
 
     /** Same as {@link #pending(long)} when the caller has already loaded baselines, records and subject names. */
-    List<PendingCheckin> pending(long userId, List<AttendanceBaseline> base, List<AttendanceRecord> recs, Map<String, String> names) {
-        List<AttendanceLedger.Slot> slots = timetable.findByUserIdOrderByWeekdayAscStartTimeAsc(userId).stream()
-                .map(s -> new AttendanceLedger.Slot(s.getWeekday(), s.getStartTime(), s.getEndTime(), s.getSubjectCode()))
-                .toList();
-        Set<LocalDate> off = holidays.findByUserId(userId).stream().map(Holiday::getDay).collect(Collectors.toSet());
+    List<PendingCheckin> pending(ClassCalendar calendar, List<AttendanceBaseline> base, List<AttendanceRecord> recs, Map<String, String> names) {
+        List<AttendanceLedger.Slot> slots = calendar.week().values().stream().flatMap(List::stream)
+                .map(s -> new AttendanceLedger.Slot(s.weekday(), s.start(), s.end(), s.subjectCode())).toList();
         LocalDate today = LocalDate.now(clock);
         LocalTime now = LocalTime.now(clock);
-        return AttendanceLedger.pending(slots, off,
-                        AttendanceService.toBaselines(base), AttendanceService.toMarks(recs), today, now).stream()
+        return AttendanceLedger.pending(slots, calendar.holidays(),
+                        AttendanceService.toBaselines(base), calendar.weigh(AttendanceService.toMarks(recs)), today, now).stream()
+                .filter(p -> !calendar.over(p.date()))
                 .map(p -> new PendingCheckin(p.date(), p.start(), p.end(), p.subjectCode(), names.getOrDefault(p.subjectCode(), p.subjectCode())))
                 .toList();
     }

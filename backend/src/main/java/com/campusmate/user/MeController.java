@@ -45,6 +45,15 @@ public class MeController {
         return ApiResponse.ok(users.setRule(CurrentUser.id(), r.thresholdPercent(), r.clearPercent()));
     }
 
+    /** date null = not known any more. */
+    public record LastDayRequest(java.time.LocalDate date) {
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/me/last-working-day")
+    public ApiResponse<UserDto> lastWorkingDay(@RequestBody LastDayRequest r) {
+        return ApiResponse.ok(users.setLastWorkingDay(CurrentUser.id(), r.date()));
+    }
+
     /** Replaces a guest account's data with the sample data. Real accounts never get it, so their data is safe. */
     @PostMapping("/demo/sample")
     public ApiResponse<Map<String, Map<String, Integer>>> loadSample() {

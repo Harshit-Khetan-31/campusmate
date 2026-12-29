@@ -3,6 +3,8 @@ package com.campusmate.chat;
 import com.campusmate.attendance.AttendanceDtos.SubjectAttendance;
 import com.campusmate.attendance.domain.TotalsUpdate;
 import com.campusmate.chat.ChatDtos.Turn;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -11,6 +13,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Attendance totals as students type them: "dst is 43/49 and oops 13 out of 15", "49 me se 43", "ma'am gave me 3 classes in os",
@@ -18,8 +21,11 @@ import java.util.regex.Pattern;
  */
 final class TotalsText {
 
-    /** update = null: a figure is missing. percent = the student gave a percentage, which cannot be saved. */
-    record Ask(String subjectCode, TotalsUpdate update, boolean percent) {
+    /** update = null: there are no class counts, but maybe a percent to work them out from. until = the day the figures are from. */
+    record Ask(String subjectCode, TotalsUpdate update, BigDecimal percent, LocalDate until) {
+        Ask(String subjectCode, TotalsUpdate update) {
+            this(subjectCode, update, null, null);
+        }
     }
 
     private static final String N = "(?<![\\d./])(\\d{1,4})(?![\\d.]*\\d)";
@@ -37,13 +43,15 @@ final class TotalsText {
     }
 
     /** What the student wants to store, or empty when the message is not about new totals. */
-    static Optional<List<Ask>> read(String message, List<SubjectAttendance> subjects, Optional<SubjectAttendance> talkedAbout) {
+    static Optional<List<Ask>> read(String message, List<SubjectAttendance> subjects, Optional<SubjectAttendance> talkedAbout, LocalDate today) {
         String m = message.toLowerCase(Locale.ROOT).replace('\u2019', '\'').replaceAll("\\s+", " ").trim();
         if (OTHER.matcher(m).find()) {
             return Optional.empty();
         }
-        boolean wantsUpdate = UPDATE.matcher(m).find();
-        List<Ask> ratios = perSubject(m, RATIO, subjects, wantsUpdate ? talkedAbout : Optional.empty(), x -> {
+        LocalDate until = SpokenDate.all(m, today).stream().reduce((a, b) -> b).orElse(null);
+        m = SpokenDate.withoutSlashDates(m).trim();
+        boolean wantsUpdate = UPDATE.matcher(m).find() || until != null;
+        List<Ask> ratios = perSubject(m, RATIO, subjects, wantsUpdate ? talkedAbout : Optional.empty(), until, x -> {
             int first = Integer.parseInt(x.group(1)), second = Integer.parseInt(x.group(3));
             return x.group(2).endsWith(" se") ? TotalsUpdate.set(second, first) : TotalsUpdate.set(first, second); // "49 me se 43"
         });
@@ -54,15 +62,15 @@ final class TotalsText {
         if (GRANT.matcher(m).find() && classes.find()) {
             Optional<SubjectAttendance> s = SubjectMatcher.match(m, subjects).or(() -> talkedAbout);
             if (s.isPresent()) {
-                return Optional.of(List.of(new Ask(s.get().subjectCode(), TotalsUpdate.add(count(classes.group(1)), 0), false)));
+                return Optional.of(List.of(new Ask(s.get().subjectCode(), TotalsUpdate.add(count(classes.group(1)), 0))));
             }
         }
         if (wantsUpdate) {
-            List<Ask> percents = perSubject(m, PERCENT, subjects, talkedAbout, x -> null);
+            List<Ask> percents = perSubject(m, PERCENT, subjects, talkedAbout, until, x -> null);
             if (!percents.isEmpty()) {
                 return Optional.of(percents);
             }
-            if (Pattern.compile("\\b(?:attendance|attendace|attendence|board|totals?)\\b").matcher(m).find()) {
+            if (UPDATE.matcher(m).find() && Pattern.compile("\\b(?:attendance|attendace|attendence|board|totals?)\\b").matcher(m).find()) {
                 return Optional.of(List.of()); // "update my attendance": nothing to save yet
             }
         }
@@ -70,14 +78,16 @@ final class TotalsText {
     }
 
     /** One subject per figure, named before it ("dst 43/49, oops 13/15") or, when nothing stands before the first, after it. */
-    private static List<Ask> perSubject(String m, Pattern figure, List<SubjectAttendance> subjects, Optional<SubjectAttendance> fallback,
+    private static List<Ask> perSubject(String m, Pattern figure, List<SubjectAttendance> subjects, Optional<SubjectAttendance> fallback, LocalDate until,
                                         java.util.function.Function<Matcher, TotalsUpdate> update) {
         List<int[]> at = new ArrayList<>();
         List<TotalsUpdate> found = new ArrayList<>();
+        List<BigDecimal> percents = new ArrayList<>();
         Matcher x = figure.matcher(m);
         while (x.find()) {
             at.add(new int[]{x.start(), x.end()});
             found.add(update.apply(x));
+            percents.add(figure == PERCENT ? new BigDecimal(x.group(1)) : null);
         }
         List<Ask> out = new ArrayList<>();
         if (at.isEmpty()) {
@@ -91,10 +101,22 @@ final class TotalsText {
             if (s.isEmpty() && at.size() == 1) {
                 s = fallback;
             }
-            boolean percent = figure == PERCENT;
+            BigDecimal percent = percents.get(i);
             TotalsUpdate u = found.get(i);
-            s.ifPresent(k -> out.add(new Ask(k.subjectCode(), u, percent)));
+            s.ifPresent(k -> out.add(new Ask(k.subjectCode(), u, percent, until)));
         }
+        return out;
+    }
+
+    /** Every percentage the student wrote in this chat. */
+    static Set<BigDecimal> percents(String message, List<Turn> history) {
+        Set<BigDecimal> out = new HashSet<>();
+        Stream.concat(history.stream().filter(Turn::fromStudent).map(Turn::text), Stream.of(message)).forEach(t -> {
+            Matcher n = Pattern.compile("(?<![\\d.])\\d{1,3}(?:\\.\\d{1,2})?(?![\\d/])").matcher(t);
+            while (n.find()) {
+                out.add(new BigDecimal(n.group()).stripTrailingZeros());
+            }
+        });
         return out;
     }
 

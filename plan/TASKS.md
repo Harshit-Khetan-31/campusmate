@@ -81,6 +81,11 @@ Order: P0 → P1.1-1.5 → P2.1, 2.5, 2.4, 2.3, 2.2, 2.7, 2.6, 2.8 → invite 5-
 - [x] **U5c** (2026-12-28) Mate answers CGPA goals from results alone, no internal marks needed. Not deployed yet.
 - [x] **U5d** (2026-12-29) Mate's message box shows several lines while typing.
 - [x] **U5e** (2026-12-29) Mate updates attendance totals when told, after a confirm tap; undo; percent-only messages ask for class counts.
+- [ ] **U6** Power Mate (plan approved 2026-12-29; each step tested and deployed on its own):
+  - [x] **U6.1** (2026-12-29, pushed; live check open) Class counting: last working day, lab rule, counts between dates, percentage + date to class totals, classes left and best possible percent.
+  - [ ] **U6.2** Work, exams, holidays and timetable changes through Mate and with buttons on the pages (takes in U2); undo stored on the server.
+  - [ ] **U6.3** Marks, grades and rules changes through Mate.
+  - [ ] **U6.4** Answers across sections: weekly plan, risks.
 
 ## ✂ Cut line (if it's past 04:30 and T4 isn't done)
 Drop in this order: GPA page → trend chart → Groq AI (keep rule-based chat) → 3D sections 3–5 (keep hero + features).

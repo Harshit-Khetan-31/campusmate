@@ -15,6 +15,13 @@ import com.campusmate.attendance.AttendanceDtos.Overall;
 import com.campusmate.attendance.AttendanceDtos.PendingCheckin;
 import com.campusmate.attendance.AttendanceDtos.SubjectAttendance;
 import com.campusmate.attendance.AttendanceDtos.WhatIfResult;
+import com.campusmate.attendance.SemesterService.ClassCount;
+import com.campusmate.attendance.SemesterService.FitOption;
+import com.campusmate.attendance.SemesterService.FitStatus;
+import com.campusmate.attendance.SemesterService.Outlook;
+import com.campusmate.attendance.SemesterService.PercentFit;
+import com.campusmate.attendance.SemesterService.SubjectCount;
+import com.campusmate.attendance.SemesterService.SubjectOutlook;
 import com.campusmate.attendance.domain.AttendanceFigures;
 import com.campusmate.attendance.domain.AttendanceMath;
 import com.campusmate.attendance.domain.AttendanceStatus;
@@ -105,7 +112,7 @@ class RuleBasedChatEngineTest {
     }
 
     private void previewsLikeJava() {
-        when(tools.previewTotals(anyLong(), anyString(), any())).thenAnswer(i -> {
+        when(tools.previewTotals(anyLong(), anyString(), any(), any())).thenAnswer(i -> {
             SubjectAttendance now = List.of(DBMS, OS, JAVA, CN).stream().filter(x -> x.subjectCode().equals(i.getArgument(1))).findFirst().orElseThrow();
             com.campusmate.attendance.domain.TotalsUpdate u = i.getArgument(2);
             var c = u.applyTo(new com.campusmate.attendance.domain.AttendanceLedger.Counts(now.attended(), now.total()));
@@ -122,8 +129,105 @@ class RuleBasedChatEngineTest {
         assertThat(r.reply()).contains("DBMS: 31/40 (77.5%) to 34/40 (85%).").contains("OS: 27/40 (67.5%) to 30/41 (73.2%).")
                 .contains("up to today").contains("Until then nothing changes");
         assertThat(r.actions()).extracting(ChatDtos.Action::label).containsExactly("Update DBMS to 34/40", "Update OS to 30/41");
-        assertThat(r.actions().get(0).totals()).isEqualTo(new ChatDtos.Totals("CS301", "DBMS", 34, 40, false, new com.campusmate.attendance.AttendanceDtos.Figures(31, 40)));
+        assertThat(r.actions().get(0).totals()).isEqualTo(new ChatDtos.Totals("CS301", "DBMS", 34, 40, false, null, new com.campusmate.attendance.AttendanceDtos.Figures(31, 40)));
         assertThat(r.actions().get(0).entry()).isNull();
+    }
+
+    private void fits(int added, int total, FitOption... options) {
+        when(tools.fitPercent(anyLong(), anyString(), any(), any())).thenAnswer(i -> new PercentFit(options.length == 0 ? FitStatus.NOTHING_FITS : FitStatus.OK,
+                i.getArgument(1), "", LocalDate.of(2026, 12, 10), i.getArgument(3) == null ? TODAY : i.getArgument(3), added, total, List.of(options)));
+    }
+
+    @Test
+    void aPercentageIsTurnedIntoClassesByCounting() {
+        previewsLikeJava();
+        fits(3, 43, new FitOption(37, 43, 86.0, 0));
+        ChatReply r = ask("update dbms to 86% till 18 dec");
+        assertThat(r.reply()).contains("I count 3 more DBMS classes after Thu 10 Dec, up to Fri 18 Dec.").contains("DBMS: 31/40 (77.5%) to 37/43 (86%).").contains("extra or cancelled");
+        assertThat(r.actions()).singleElement().satisfies(a -> {
+            assertThat(a.totals().attended()).isEqualTo(37);
+            assertThat(a.totals().asOf()).isEqualTo(LocalDate.of(2026, 12, 18));
+        });
+    }
+
+    @Test
+    void theDateInTheNextMessageBelongsToThePercentages() {
+        previewsLikeJava();
+        fits(3, 43, new FitOption(37, 43, 86.0, 0));
+        ChatReply r = ask("the attendace got updated till 18th december so count the classes that has happend in both", new Turn("me", "dbms is 86% and os is 86%"), new Turn("mate", "Ok"));
+        assertThat(r.actions()).hasSize(2);
+    }
+
+    @Test
+    void theLastDayInTheSameMessageGetsItsOwnButton() {
+        previewsLikeJava();
+        fits(3, 43, new FitOption(37, 43, 86.0, 0));
+        assertThat(ask("last working day was 18th december, dbms is 86%, update it").actions()).extracting(ChatDtos.Action::type).containsExactly("LAST_DAY", "TOTALS");
+        LocalDate dec18 = LocalDate.of(2026, 12, 18);
+        when(tools.countClasses(1L, "CS301", null, dec18)).thenReturn(new com.campusmate.attendance.SemesterService.ClassCount(null, dec18,
+                List.of(new com.campusmate.attendance.SemesterService.SubjectCount("CS301", "DBMS", LocalDate.of(2026, 12, 11), 3, 0, false)), List.of(), null));
+        assertThat(ask("how many dbms classes till 18 dec", new Turn("me", "dbms is 86%")).actions()).isEmpty();
+        assertThat(ask("sem kab khatam hoga?").reply()).contains("Last working day abhi mere paas nahi");
+    }
+
+    @Test
+    void classesThatHappenedEndToday() {
+        LocalDate first = LocalDate.of(2026, 12, 1);
+        when(tools.countClasses(1L, "CS301", first, TODAY)).thenReturn(new com.campusmate.attendance.SemesterService.ClassCount(first, TODAY,
+                List.of(new com.campusmate.attendance.SemesterService.SubjectCount("CS301", "DBMS", first, 9, 0, false)), List.of(), null));
+        assertThat(ask("how many dbms classes happened this month").reply()).contains("9 classes from Tue 1 Dec up to today");
+        assertThat(mate.countTo("how many classes will happen this month", TODAY.plusDays(9))).isEqualTo(TODAY.plusDays(9));
+    }
+
+    @Test
+    void datesAreReadInTheNearestYearAndMarksAreNotMarch() {
+        LocalDate dec29 = LocalDate.of(2026, 12, 29);
+        assertThat(SpokenDate.all("from 5 jan to 20 january", dec29)).containsExactly(LocalDate.of(2027, 1, 5), LocalDate.of(2027, 1, 20));
+        assertThat(SpokenDate.all("dec 30, 10 march 2026", dec29)).contains(LocalDate.of(2026, 3, 10));
+        assertThat(SpokenDate.all("i got 10 marks and 2 juniors, 31 feb", dec29)).isEmpty();
+    }
+
+    @Test
+    void severalOrOnlyNearbyCountsAreSaidHonestly() {
+        previewsLikeJava();
+        fits(3, 66, new FitOption(57, 66, 86.4, 0), new FitOption(58, 66, 87.9, 0));
+        ChatReply two = ask("update dbms to 87%");
+        assertThat(two.reply()).contains("can be 57/66 or 58/66. Pick the one your portal shows");
+        assertThat(two.actions()).hasSize(2);
+        fits(3, 43, new FitOption(38, 44, 86.4, 1));
+        assertThat(ask("update dbms to 87%").reply()).contains("no count out of 43 shows as 87%").contains("With 1 more it would be 38/44");
+        fits(0, 4);
+        assertThat(ask("update dbms to 87%").actions()).isEmpty();
+    }
+
+    @Test
+    void theLastWorkingDayIsOnlyOffered() {
+        ChatReply r = ask("last working day was 30 december");
+        assertThat(r.reply()).startsWith("Last working day: Wed 30 Dec.").contains("Tap below");
+        assertThat(r.actions()).singleElement().satisfies(a -> assertThat(a.lastDay().date()).isEqualTo(LocalDate.of(2026, 12, 30)));
+        when(tools.lastWorkingDay(anyLong())).thenReturn(LocalDate.of(2026, 12, 30));
+        assertThat(ask("sem 30 dec ko khatam").actions()).isEmpty();
+    }
+
+    @Test
+    void aLabCanCountAsMore() {
+        when(tools.labCount(anyLong(), anyString())).thenReturn(1);
+        ChatReply r = ask("java lab counts as 2 attendance");
+        assertThat(r.actions()).singleElement().satisfies(a -> assertThat(a.labCount()).isEqualTo(new ChatDtos.LabCount("CS303", "Java Programming", 2, 1)));
+        when(tools.labCount(anyLong(), anyString())).thenReturn(null);
+        assertThat(ask("dbms lab counts as 2").reply()).contains("don't see a lab");
+    }
+
+    @Test
+    void countingAndTheOutlookComeFromJava() {
+        when(tools.countClasses(anyLong(), any(), any(), any())).thenReturn(new ClassCount(null, TODAY, List.of(new SubjectCount("CS301", "DBMS", LocalDate.of(2026, 12, 11), 4, 1, false)), List.of(LocalDate.of(2026, 12, 15)), null));
+        assertThat(ask("how many dbms classes happened till 19 dec").reply()).contains("DBMS: 4 classes since your totals of Thu 10 Dec, up to today.").contains("holidays (Tue 15 Dec) and 1 cancelled");
+        when(tools.outlook(anyLong(), any(), any())).thenReturn(new Outlook(null, null, List.of()));
+        assertThat(ask("how many classes are left?").reply()).contains("When is your last working day?");
+        when(tools.outlook(anyLong(), any(), any())).thenReturn(new Outlook(LocalDate.of(2026, 12, 30), LocalDate.of(2026, 12, 30),
+                List.of(new SubjectOutlook("CS301", "DBMS", 31, 40, 77.5, 6, 80.4, 75, 4, 2, true, false))));
+        assertThat(ask("dbms me max kitna percent ho sakta hai").reply()).contains("DBMS: 6, zyada se zyada 80.4%").contains("4 attend kar, 2 miss");
+        assertThat(ask("how many classes can I bunk in dbms").toolsUsed()).containsExactly("safe_to_skip");
     }
 
     @Test
@@ -137,9 +241,10 @@ class RuleBasedChatEngineTest {
     @Test
     void aPercentageOrAnImpossibleTotalGetsNoButton() {
         previewsLikeJava();
+        when(tools.fitPercent(anyLong(), anyString(), any(), any())).thenAnswer(i -> new PercentFit(FitStatus.NO_TIMETABLE, i.getArgument(1), "", null, TODAY, 0, 40, List.of()));
         ChatReply r = ask("update dbms to 87% and os 86%");
         assertThat(r.actions()).isEmpty();
-        assertThat(r.reply()).contains("percentage alone isn't enough").contains("DBMS (now 31/40), OS (now 27/40)");
+        assertThat(r.reply()).contains("DBMS isn't in your timetable").contains("DBMS (now 31/40), OS (now 27/40)");
         ChatReply wrong = ask("update dbms 50/40");
         assertThat(wrong.actions()).isEmpty();
         assertThat(wrong.reply()).contains("50/40 can't be right");

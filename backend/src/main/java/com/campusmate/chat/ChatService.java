@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 public class ChatService {
 
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
-    private static final Set<String> ATTENDANCE_TOOLS = Set.of("attendance_summary", "safe_to_skip", "what_if", "days_off");
+    private static final Set<String> ATTENDANCE_TOOLS = Set.of("attendance_summary", "safe_to_skip", "what_if", "days_off", "semester_outlook");
 
     private final StudentTools tools;
     private final RuleBasedChatEngine rules;

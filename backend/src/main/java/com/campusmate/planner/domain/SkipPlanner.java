@@ -34,7 +34,11 @@ public final class SkipPlanner {
     }
 
     /** One class in the weekly timetable. */
-    public record PlannedClass(LocalTime start, String subjectCode) {
+    /** countsAs = attendances it counts as: 1, or more for some labs. */
+    public record PlannedClass(LocalTime start, String subjectCode, int countsAs) {
+        public PlannedClass(LocalTime start, String subjectCode) {
+            this(start, subjectCode, 1);
+        }
     }
 
     /** Current counts for a subject. */
@@ -43,7 +47,7 @@ public final class SkipPlanner {
 
     public enum Decision { SKIP_OK, ATTEND }
 
-    public record ClassDecision(LocalTime start, String subjectCode, Decision decision, String reason) {
+    public record ClassDecision(LocalTime start, String subjectCode, Decision decision, String reason, int countsAs) {
     }
 
     public record DayPlan(LocalDate date, List<ClassDecision> classes) {
@@ -62,6 +66,14 @@ public final class SkipPlanner {
                                      Set<LocalDate> holidays,
                                      Map<String, Counts> current,
                                      int requiredPercent) {
+        return plan(from, to, d -> holidays.contains(d) ? List.of() : timetable.getOrDefault(d.getDayOfWeek(), List.of()), current, requiredPercent);
+    }
+
+    /** classesOn = the classes that really happen on a date (no holidays, nothing after the last working day). */
+    public static PlannerResult plan(LocalDate from, LocalDate to,
+                                     java.util.function.Function<LocalDate, List<PlannedClass>> classesOn,
+                                     Map<String, Counts> current,
+                                     int requiredPercent) {
         if (from == null || to == null || to.isBefore(from)) {
             throw new IllegalArgumentException("'to' must be on or after 'from'");
         }
@@ -76,16 +88,13 @@ public final class SkipPlanner {
         Map<LocalDate, List<PlannedClass>> classDays = new TreeMap<>();
         Map<String, Integer> upcoming = new TreeMap<>();
         for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
-            if (holidays.contains(d)) {
-                continue;
-            }
-            List<PlannedClass> classes = timetable.getOrDefault(d.getDayOfWeek(), List.of());
+            List<PlannedClass> classes = classesOn.apply(d);
             if (classes.isEmpty()) {
                 continue;
             }
             List<PlannedClass> sorted = classes.stream().sorted(Comparator.comparing(PlannedClass::start)).toList();
             classDays.put(d, sorted);
-            sorted.forEach(c -> upcoming.merge(c.subjectCode(), 1, Integer::sum));
+            sorted.forEach(c -> upcoming.merge(c.subjectCode(), c.countsAs(), Integer::sum));
         }
 
         // 2. Skip budget per subject.
@@ -117,8 +126,8 @@ public final class SkipPlanner {
             boolean off = fullDaysOff.contains(d);
             List<ClassDecision> decisions = classes.stream().map(c -> off
                     ? new ClassDecision(c.start(), c.subjectCode(), Decision.SKIP_OK,
-                            "Part of a full day off. " + c.subjectCode() + " stays at " + requiredPercent + "% if you attend the rest.")
-                    : new ClassDecision(c.start(), c.subjectCode(), Decision.ATTEND, attendReason(c.subjectCode(), remaining, requiredPercent)))
+                            "Part of a full day off. " + c.subjectCode() + " stays at " + requiredPercent + "% if you attend the rest.", c.countsAs())
+                    : new ClassDecision(c.start(), c.subjectCode(), Decision.ATTEND, attendReason(c, remaining, requiredPercent), c.countsAs()))
                     .toList();
             days.add(new DayPlan(d, decisions));
         });
@@ -132,13 +141,14 @@ public final class SkipPlanner {
 
     private static Map<String, Integer> countBySubject(List<PlannedClass> classes) {
         Map<String, Integer> counts = new LinkedHashMap<>();
-        classes.forEach(c -> counts.merge(c.subjectCode(), 1, Integer::sum));
+        classes.forEach(c -> counts.merge(c.subjectCode(), c.countsAs(), Integer::sum));
         return counts;
     }
 
-    private static String attendReason(String code, Map<String, Integer> remaining, int p) {
+    private static String attendReason(PlannedClass c, Map<String, Integer> remaining, int p) {
+        String code = c.subjectCode();
         int spare = remaining.getOrDefault(code, 0);
-        if (spare > 0) {
+        if (spare >= c.countsAs()) {
             return "Go if you can: " + spare + " spare skip" + (spare == 1 ? "" : "s") + " left in " + code
                     + ", but not enough to free this whole day.";
         }

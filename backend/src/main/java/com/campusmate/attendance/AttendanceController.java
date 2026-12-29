@@ -30,11 +30,13 @@ public class AttendanceController {
     private final AttendanceService attendance;
     private final CheckinService checkins;
     private final ImportService imports;
+    private final SemesterService semester;
 
-    public AttendanceController(AttendanceService attendance, CheckinService checkins, ImportService imports) {
+    public AttendanceController(AttendanceService attendance, CheckinService checkins, ImportService imports, SemesterService semester) {
         this.attendance = attendance;
         this.checkins = checkins;
         this.imports = imports;
+        this.semester = semester;
     }
 
     @GetMapping("/attendance/summary")
@@ -61,6 +63,12 @@ public class AttendanceController {
     @PatchMapping("/subjects/{code}/component")
     public ApiResponse<AttendanceSummary> component(@PathVariable String code, @Valid @RequestBody ComponentRequest r) {
         return ApiResponse.ok(attendance.setComponent(CurrentUser.id(), code, r.componentOf(), r.part()));
+    }
+
+    /** How many attendances one lab session of this subject counts as. */
+    @PatchMapping("/subjects/{code}/lab")
+    public ApiResponse<AttendanceSummary> lab(@PathVariable String code, @Valid @RequestBody AttendanceDtos.LabRequest r) {
+        return ApiResponse.ok(semester.setLabCount(CurrentUser.id(), code, r.countsAs()));
     }
 
     @PostMapping("/attendance/quick")

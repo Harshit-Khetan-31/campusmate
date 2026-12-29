@@ -31,6 +31,9 @@ public class User {
     @Column(name = "clear_percent")
     private Integer clearPercent;
 
+    @Column(name = "last_working_day")
+    private java.time.LocalDate lastWorkingDay;
+
     @Column(name = "total_semesters", nullable = false)
     private int totalSemesters = 8;
 
@@ -62,6 +65,8 @@ public class User {
     public int getTokenVersion() { return tokenVersion; }
     public Integer getClearPercent() { return clearPercent; }
     public void setClearPercent(Integer clearPercent) { this.clearPercent = clearPercent; }
+    public java.time.LocalDate getLastWorkingDay() { return lastWorkingDay; }
+    public void setLastWorkingDay(java.time.LocalDate day) { this.lastWorkingDay = day; }
     public int getTotalSemesters() { return totalSemesters; }
     public Integer getPlannedCredits() { return plannedCredits; }
 

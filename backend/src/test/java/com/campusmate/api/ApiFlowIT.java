@@ -179,6 +179,64 @@ class ApiFlowIT {
                 .path("data").path("subjects")).isEmpty();
     }
 
+    private static final String LAB_WEEK = "weekday,start,end,subject_code,room,kind\nMONDAY,09:00,10:00,DST,,LECTURE\nWEDNESDAY,09:00,10:00,DST,,LECTURE\n"
+            + "FRIDAY,09:00,10:00,DST,,LECTURE\nTUESDAY,10:00,11:00,OOP,,LAB\nTUESDAY,11:00,12:00,OOP,,LAB\n";
+
+    /** Today is Saturday 19 Dec. Totals of 9 Dec + 4 lectures up to 18 Dec. */
+    @Test
+    void aPercentageAndADateBecomeClassCounts() throws Exception {
+        String a = register();
+        importCsv(a, "timetable.csv", LAB_WEEK, true);
+        postJson("/attendance/totals", a, "{\"subjectCode\":\"DST\",\"attended\":40,\"total\":48,\"asOf\":\"2026-12-09\"}", 200);
+        JsonNode offer = chat(a, "{\"message\":\"it is updated till 18 dec, count the classes\",\"history\":[{\"role\":\"me\",\"text\":\"dst is 87%\"},{\"role\":\"mate\",\"text\":\"ok\"}]}");
+        JsonNode t = offer.path("actions").path(0).path("totals");
+        assertThat(t.path("attended").asInt() + "/" + t.path("total").asInt()).as(offer.toString()).isEqualTo("45/52");
+        JsonNode saved = postJson("/attendance/totals", a, t.toString(), 200).path("data");
+        assertThat(find(saved.path("summary").path("subjects"), "DST").path("attended").asInt()).isEqualTo(45);
+        JsonNode back = postJson("/attendance/totals/undo", a, "{\"subjectCode\":\"DST\",\"saved\":" + saved.path("saved") + ",\"previous\":" + saved.path("previous") + "}", 200).path("data");
+        assertThat(find(back.path("subjects"), "DST").path("total").asInt()).isEqualTo(48);
+    }
+
+    @Test
+    void afterTheLastWorkingDayNothingIsCountedAskedOrPlanned() throws Exception {
+        String a = register(), b = register();
+        importCsv(a, "timetable.csv", LAB_WEEK, true);
+        postJson("/attendance/totals", a, "{\"subjectCode\":\"DST\",\"attended\":40,\"total\":48,\"asOf\":\"2026-12-09\"}", 200);
+        assertThat(getJson("/checkin/pending", a)).hasSize(4);
+        JsonNode offer = chat(a, "{\"message\":\"last working day was 14 dec\"}").path("actions").path(0).path("lastDay");
+        assertThat(getJson("/me", a).path("lastWorkingDay").isNull()).isTrue(); // only offered
+        put("/me/last-working-day", a, "{\"date\":" + offer.path("date") + "}", 200);
+        assertThat(getJson("/me", a).path("lastWorkingDay").asText()).isEqualTo("2026-12-14");
+        assertThat(getJson("/me", b).path("lastWorkingDay").isNull()).isTrue();
+        assertThat(getJson("/checkin/pending", a)).hasSize(2); // Fri 11 and Mon 14
+        assertThat(postJson("/planner/days-off", a, "{\"from\":\"2026-12-21\",\"to\":\"2026-12-27\"}", 200).path("data").path("days")).isEmpty();
+        assertThat(chat(a, "{\"message\":\"how many dst classes are left\"}").path("reply").asText()).contains("No classes left");
+        put("/me/last-working-day", a, "{\"date\":\"2030-01-01\"}", 400);
+        importCsv(a, "timetable.csv", LAB_WEEK, true); // a new timetable starts a new semester
+        assertThat(getJson("/me", a).path("lastWorkingDay").isNull()).isTrue();
+    }
+
+    @Test
+    void aLabInTwoRowsIsOneClassUnlessTheStudentSaysOtherwise() throws Exception {
+        String a = register(), b = register();
+        importCsv(a, "timetable.csv", LAB_WEEK, true);
+        postJson("/attendance/totals", a, "{\"subjectCode\":\"OOP\",\"attended\":12,\"total\":15,\"asOf\":\"2026-12-14\"}", 200);
+        assertThat(getJson("/checkin/pending", a)).hasSize(1);
+        postJson("/checkin", a, "{\"entries\":[{\"date\":\"2026-12-15\",\"start\":\"10:00\",\"subjectCode\":\"OOP\",\"status\":\"WENT\"}]}", 200);
+        assertThat(find(getJson("/attendance/summary", a).path("subjects"), "OOP").path("total").asInt()).isEqualTo(16);
+        assertThat(chat(a, "{\"message\":\"oop lab counts as 2\"}").path("actions").path(0).path("labCount").path("countsAs").asInt()).isEqualTo(2);
+        assertThat(find(patchJson("/subjects/OOP/lab", a, "{\"countsAs\":2}", 200).path("data").path("subjects"), "OOP").path("total").asInt()).isEqualTo(17);
+        patchJson("/subjects/OOP/lab", a, "{\"countsAs\":9}", 400);
+        patchJson("/subjects/DST/lab", a, "{\"countsAs\":2}", 400);
+        patchJson("/subjects/OOP/lab", b, "{\"countsAs\":2}", 404);
+        assertThat(chat(a, "{\"message\":\"how many oop classes from 21 dec to 31 dec\"}").path("reply").asText()).contains("4 classes");
+    }
+
+    private void put(String path, String token, String body, int status) throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(status));
+    }
+
     @Test
     void oneStudentNeverSeesOrChangesAnothersData() throws Exception {
         String a = register();

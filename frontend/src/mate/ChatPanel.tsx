@@ -2,16 +2,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiFailure } from '../api/client'
-import { chat, checkin, setTotals, undoTotals } from '../api/endpoints'
-import type { ChatAction, ChatReply, ChatTotals, ChatTurn, StoredTotals } from '../api/types'
-import { MateFace } from '../components/ui'
+import { chat, checkin, setLabCount, setLastWorkingDay, setTotals, undoTotals } from '../api/endpoints'
+import type { ChatAction, ChatReply, ChatTurn } from '../api/types'
+import { MateFace, fmtDate } from '../components/ui'
 
 type Line =
   | { who: 'me'; text: string }
   | { who: 'mate'; text: string; reply: ChatReply }
   | { who: 'note'; text: string; retry?: string; undo?: Undo }
-/** What a saved Update button changed, so one tap can put it back. */
-type Undo = { totals: ChatTotals; previous: StoredTotals | null }
+/** How to put back what a button saved, and what to say then. */
+type Undo = { run: () => Promise<unknown>; said: string }
 
 const OPENERS = ["Hey! What's up?", 'Hey, what do you need?', "Hi! How's it going?"]
 const STARTERS = ['can I bunk tomorrow?', "what's due this week?", 'mera CGPA kitna hai?']
@@ -19,6 +19,7 @@ const STARTERS = ['can I bunk tomorrow?', "what's due this week?", 'mera CGPA ki
 const SOURCE: Record<string, string> = {
   attendance_summary: 'attendance', safe_to_skip: 'attendance', what_if: 'attendance', attendance_history: 'attendance', pending_checkins: 'attendance',
   days_off: 'attendance and timetable', today_classes: 'timetable', week_timetable: 'timetable', timetable_day: 'timetable', holidays: 'holiday list',
+  count_classes: 'timetable and holidays', semester_outlook: 'attendance and timetable',
   deadlines: 'deadlines', upcoming_exams: 'exams', gpa: 'grades', gpa_target: 'grades', cgpa_goal: 'grades', marks_needed: 'marks', marks_plan: 'marks', my_rules: 'college rules',
 }
 /** Longest message the API takes (contracts/API.md). */
@@ -26,6 +27,17 @@ const MAX_MESSAGE = 500
 /** On a phone the Enter key makes a new line, as in other chat apps; the button sends. */
 const touchOnly = () => window.matchMedia('(hover: none) and (pointer: coarse)').matches
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+function savedText(a: ChatAction) {
+  switch (a.type) {
+    case 'CHECKIN': return a.label.replace(/^Mark /, '')
+    case 'TOTALS': return `${a.totals.subjectName} is ${a.totals.attended}/${a.totals.total}`
+    case 'LAST_DAY': return `last working day is ${fmtDate(a.lastDay.date)}`
+    case 'LAB_COUNT': return `one ${a.labCount.subjectName} lab counts as ${a.labCount.countsAs}`
+  }
+}
+/** Two possible totals for one subject: after one is saved, the other button goes too. */
+const sameThing = (a: ChatAction, b: ChatAction) => a.type === 'TOTALS' && b.type === 'TOTALS' && a.totals.subjectCode === b.totals.subjectCode
 
 function sources(tools: string[]) {
   return [...new Set(tools.map((t) => SOURCE[t]).filter(Boolean))].join(', ')
@@ -69,26 +81,38 @@ export default function ChatPanel({ compact = false, initialQuestion }: { compac
 
   const mark = useMutation({
     mutationFn: async (a: ChatAction): Promise<Undo | undefined> => {
-      if (a.type === 'CHECKIN') {
-        await checkin([a.entry])
-        return undefined
+      switch (a.type) {
+        case 'CHECKIN':
+          await checkin([a.entry])
+          return undefined
+        case 'TOTALS': {
+          const t = a.totals, { previous, saved } = await setTotals(t)
+          return { run: () => undoTotals({ subjectCode: t.subjectCode, saved, previous }), said: `${t.subjectName} is ${t.was ? `back at ${t.was.attended}/${t.was.total}` : 'without attendance again'}` }
+        }
+        case 'LAST_DAY': {
+          const d = a.lastDay
+          await setLastWorkingDay(d.date)
+          return { run: () => setLastWorkingDay(d.was), said: d.was ? `last working day is ${fmtDate(d.was)} again` : 'no last working day is saved' }
+        }
+        case 'LAB_COUNT': {
+          const l = a.labCount
+          await setLabCount(l.subjectCode, l.countsAs)
+          return { run: () => setLabCount(l.subjectCode, l.was), said: `one ${l.subjectName} lab counts as ${l.was} again` }
+        }
       }
-      return { totals: a.totals, previous: (await setTotals(a.totals)).previous }
     },
     onSuccess: (undo, a) => {
       setTapped((all) => [...all, a])
-      add({ who: 'note', text: a.type === 'CHECKIN' ? `Saved: ${a.label.replace(/^Mark /, '')}.` : `Saved: ${a.totals.subjectName} is ${a.totals.attended}/${a.totals.total}.`, undo })
+      add({ who: 'note', text: `Saved: ${savedText(a)}.`, undo })
       qc.invalidateQueries()
     },
     onError: (e) => add({ who: 'note', text: e instanceof Error ? e.message : 'Could not save that.' }),
   })
 
   const putBack = useMutation({
-    mutationFn: ({ totals: t, previous }: Undo) =>
-      undoTotals({ subjectCode: t.subjectCode, saved: { attended: t.attended, total: t.total }, previous }),
-    onSuccess: (_r, { totals: t }) => {
-      setLines((all) => [...all.map((l) => (l.who === 'note' && l.undo?.totals === t ? { ...l, undo: undefined } : l)),
-        { who: 'note', text: `Undone: ${t.subjectName} is ${t.was ? `back at ${t.was.attended}/${t.was.total}` : 'without attendance again'}.` }])
+    mutationFn: (u: Undo) => u.run(),
+    onSuccess: (_r, u) => {
+      setLines((all) => [...all.map((l) => (l.who === 'note' && l.undo === u ? { ...l, undo: undefined } : l)), { who: 'note', text: `Undone: ${u.said}.` }])
       qc.invalidateQueries()
     },
     onError: (e) => add({ who: 'note', text: e instanceof Error ? e.message : 'Could not undo that.' }),
@@ -152,7 +176,7 @@ export default function ChatPanel({ compact = false, initialQuestion }: { compac
           }
           const from = sources(l.reply.toolsUsed)
           // Two subjects give two buttons: the second one stays after the first tap, until the next question.
-          const buttons = i > lastMine ? l.reply.actions.filter((a) => !tapped.includes(a)) : []
+          const buttons = i > lastMine ? l.reply.actions.filter((a) => !tapped.some((t) => t === a || sameThing(t, a))) : []
           return (
             <MateSays key={i} text={l.text} mood={l.reply.mood} compact={compact}>
               {buttons.length > 0 && (

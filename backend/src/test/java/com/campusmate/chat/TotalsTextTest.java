@@ -6,6 +6,8 @@ import com.campusmate.attendance.AttendanceDtos.SubjectAttendance;
 import com.campusmate.attendance.domain.TotalsUpdate;
 import com.campusmate.chat.ChatDtos.Turn;
 import com.campusmate.chat.TotalsText.Ask;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -18,11 +20,11 @@ class TotalsTextTest {
             RuleBasedChatEngineTest.subject("CS2", "Object Oriented Programming", 12, 15), RuleBasedChatEngineTest.DBMS);
 
     private static Optional<List<Ask>> read(String m) {
-        return TotalsText.read(m, SUBJECTS, Optional.empty());
+        return TotalsText.read(m, SUBJECTS, Optional.empty(), LocalDate.of(2026, 12, 30));
     }
 
     private static Ask set(String code, int a, int t) {
-        return new Ask(code, TotalsUpdate.set(a, t), false);
+        return new Ask(code, TotalsUpdate.set(a, t));
     }
 
     @ParameterizedTest
@@ -35,13 +37,13 @@ class TotalsTextTest {
     @ParameterizedTest
     @ValueSource(strings = {"ma'am gave me 3 classes in dst", "maam ne dst me 3 class de di", "she gave me three extra classes for dst"})
     void grantedClassesAreAddedToAttendedOnly(String m) {
-        assertThat(read(m)).contains(List.of(new Ask("DST", TotalsUpdate.add(3, 0), false)));
+        assertThat(read(m)).contains(List.of(new Ask("DST", TotalsUpdate.add(3, 0))));
     }
 
     @Test
     void aPercentageHasNoFigures() {
         assertThat(read("so tu update karde attendace mere board pe dst is 87% and oops is 86%"))
-                .contains(List.of(new Ask("DST", null, true), new Ask("CS2", null, true)));
+                .contains(List.of(new Ask("DST", null, new BigDecimal("87"), null), new Ask("CS2", null, new BigDecimal("86"), null)));
         assertThat(read("update my attendance")).contains(List.of());
     }
 
@@ -50,6 +52,16 @@ class TotalsTextTest {
             "what if I attend 5 classes of dst", "how is dst", "I need 85% in dst", "dst is 87%?", "24/7 busy yaar", "sir gave me 2 assignments in dst"})
     void otherMessagesAreNotUpdates(String m) {
         assertThat(read(m)).isEmpty();
+    }
+
+    @Test
+    void theDateOfTheFiguresIsRead() {
+        LocalDate dec30 = LocalDate.of(2026, 12, 30);
+        assertThat(read("dst is 87% till 30th december")).contains(List.of(new Ask("DST", null, new BigDecimal("87"), dec30)));
+        assertThat(read("dst 43/49 till 28/12")).contains(List.of(new Ask("DST", TotalsUpdate.set(43, 49), null, LocalDate.of(2026, 12, 28))));
+        assertThat(SpokenDate.all("from 5 jan to jan 9", dec30)).containsExactly(LocalDate.of(2027, 1, 5));
+        assertThat(SpokenDate.all("5 jan se 9 jan tak", dec30)).containsExactly(LocalDate.of(2027, 1, 5), LocalDate.of(2027, 1, 9));
+        assertThat(SpokenDate.all("31 feb, 43/49, sem 1/2 done", dec30)).isEmpty();
     }
 
     @Test

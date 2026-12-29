@@ -236,7 +236,7 @@ class LlmChatEngineTest {
     }
 
     private void previews(int a, int t) {
-        when(tools.previewTotals(anyLong(), anyString(), any())).thenReturn(new com.campusmate.attendance.AttendanceDtos.TotalsPreview(
+        when(tools.previewTotals(anyLong(), anyString(), any(), any())).thenReturn(new com.campusmate.attendance.AttendanceDtos.TotalsPreview(
                 RuleBasedChatEngineTest.DBMS, a, t, RuleBasedChatEngineTest.subject("CS301", "DBMS", a, t), true));
     }
 
@@ -254,11 +254,107 @@ class LlmChatEngineTest {
     @Test
     void aNumberTheStudentNeverTypedIsNotOffered() {
         previews(35, 40);
+        when(tools.fitPercent(anyLong(), anyString(), any(), any())).thenReturn(new com.campusmate.attendance.SemesterService.PercentFit(
+                com.campusmate.attendance.SemesterService.FitStatus.NO_TIMETABLE, "CS301", "DBMS", null, LocalDate.of(2026, 12, 28), 0, 40, List.of()));
         script.add(calls("offer_totals", "{\"updates\":[{\"subjectCode\":\"CS301\",\"attended\":35,\"total\":40,\"percent\":87}]}"));
         ChatReply r = mate.reply(1L, "update dbms to 87%", List.of(new Turn("mate", "maybe 35 classes")));
         assertThat(r.actions()).isEmpty();
-        assertThat(r.reply()).contains("percentage alone isn't enough");
-        verify(tools, never()).previewTotals(anyLong(), anyString(), any());
+        assertThat(r.reply()).contains("isn't in your timetable");
+        verify(tools, never()).previewTotals(anyLong(), anyString(), any(), any());
+    }
+
+    @Test
+    void theLastDayAndPercentagesInOneMessageGiveAllButtons() {
+        previews(36, 42);
+        LocalDate dec24 = LocalDate.of(2026, 12, 24);
+        when(tools.fitPercent(1L, "CS301", new java.math.BigDecimal("86"), dec24)).thenReturn(new com.campusmate.attendance.SemesterService.PercentFit(
+                com.campusmate.attendance.SemesterService.FitStatus.OK, "CS301", "DBMS", LocalDate.of(2026, 12, 20), dec24, 2, 42,
+                List.of(new com.campusmate.attendance.SemesterService.FitOption(36, 42, 85.7, 0))));
+        ObjectNode both = (ObjectNode) calls("offer_last_working_day", "{\"date\":\"2026-12-24\"}");
+        ((com.fasterxml.jackson.databind.node.ArrayNode) both.path("tool_calls")).add(calls("offer_totals", "{\"updates\":[{\"subjectCode\":\"CS301\",\"percent\":86}]}").path("tool_calls").get(0));
+        script.add(both);
+        ChatReply r = mate.reply(1L, "last working day was 24 dec, dbms is 86%, update it", List.of());
+        assertThat(r.actions()).extracting(ChatDtos.Action::type).containsExactly("LAST_DAY", "TOTALS");
+        assertThat(r.reply()).contains("Last working day: Thu 24 Dec").contains("31/40 (77.5%) to 36/42 (85.7%)");
+    }
+
+    private void fits() {
+        when(tools.fitPercent(anyLong(), anyString(), any(), any())).thenAnswer(i -> new com.campusmate.attendance.SemesterService.PercentFit(
+                com.campusmate.attendance.SemesterService.FitStatus.OK, i.getArgument(1), "", LocalDate.of(2026, 12, 20), i.getArgument(3), 2, 42,
+                List.of(new com.campusmate.attendance.SemesterService.FitOption(36, 42, 85.7, 0))));
+    }
+
+    @Test
+    void theYearOfADateComesFromTheStudentsWordsNotFromTheAi() {
+        LocalDate from = LocalDate.of(2027, 1, 5), to = LocalDate.of(2027, 1, 20);
+        when(tools.countClasses(1L, "CS301", from, to)).thenReturn(new com.campusmate.attendance.SemesterService.ClassCount(from, to,
+                List.of(new com.campusmate.attendance.SemesterService.SubjectCount("CS301", "DBMS", from, 8, 0, false)), List.of(), null));
+        script.add(calls("count_classes", "{\"subjectCode\":\"CS301\",\"from\":\"2026-01-05\",\"to\":\"2026-01-20\"}"));
+        assertThat(mate.reply(1L, "how many dbms classes from 5 jan to 20 jan", List.of()).reply()).contains("8 classes from Tue 5 Jan up to Wed 20 Jan");
+    }
+
+    @Test
+    void aDateAfterThePercentagesIsAnUpdateForBothSubjectsEvenIfTheAiOnlyCounts() {
+        previews(36, 42);
+        fits();
+        when(tools.attendanceSummary(anyLong())).thenReturn(new AttendanceSummary(null, 0, 75,
+                new Overall(58, 80, 72.5, AttendanceStatus.DANGER), List.of(RuleBasedChatEngineTest.DBMS, RuleBasedChatEngineTest.OS)));
+        script.add(calls("count_classes", "{\"subjectCode\":\"CS301\",\"to\":\"2026-12-24\"}"));
+        ChatReply r = mate.reply(1L, "the attendace got updated till 24th december so count the classes that has happend in both",
+                List.of(new Turn("me", "dbms is 86% and os is 86%, update karde"), new Turn("mate", "Ok")));
+        assertThat(r.actions()).hasSize(2).allSatisfy(a -> assertThat(a.type()).isEqualTo("TOTALS"));
+        verify(tools).fitPercent(1L, "CS302", new java.math.BigDecimal("86"), LocalDate.of(2026, 12, 24));
+    }
+
+    @Test
+    void theLastDayIsOfferedWhenTheAiLeavesItOut() {
+        previews(36, 42);
+        fits();
+        script.add(calls("offer_totals", "{\"updates\":[{\"subjectCode\":\"CS301\",\"percent\":86}]}"));
+        ChatReply r = mate.reply(1L, "last working day was 24 dec, dbms is 86%, update it", List.of());
+        assertThat(r.actions()).extracting(ChatDtos.Action::type).containsExactly("LAST_DAY", "TOTALS");
+        verify(tools).fitPercent(1L, "CS301", new java.math.BigDecimal("86"), LocalDate.of(2026, 12, 24));
+    }
+
+    @Test
+    void figuresNextToTheLastDayAreNotLost() {
+        previews(36, 42);
+        fits();
+        script.add(calls("offer_last_working_day", "{\"date\":\"2026-12-24\"}"));
+        ChatReply r = mate.reply(1L, "last working day was 24 dec, dbms is 86%, update it", List.of());
+        assertThat(r.actions()).extracting(ChatDtos.Action::type).containsExactly("LAST_DAY", "TOTALS");
+    }
+
+    @Test
+    void whatIsLeftAlsoSaysWhatCanBeMissed() {
+        LocalDate jan20 = LocalDate.of(2027, 1, 20);
+        when(tools.outlook(1L, "CS301", jan20)).thenReturn(new com.campusmate.attendance.SemesterService.Outlook(jan20, null, List.of(
+                new com.campusmate.attendance.SemesterService.SubjectOutlook("CS301", "DBMS", 31, 40, 77.5, 8, 81.3, 75, 5, 3, true, false))));
+        script.add(calls("count_classes", "{\"subjectCode\":\"CS301\",\"to\":\"2027-01-20\"}"));
+        String en = "how many dbms classes are left till 20 jan and how many can I miss";
+        assertThat(mate.reply(1L, en, List.of()).reply()).contains("you can miss 3");
+        assertThat(rules.reply(1L, en, List.of()).reply()).contains("you can miss 3");
+    }
+
+    @Test
+    void anOutlookUsesTheDateInTheMessageAndOnlyTheStudentKnowsTheSemesterEnd() {
+        LocalDate jan20 = LocalDate.of(2027, 1, 20);
+        when(tools.outlook(1L, "CS301", jan20)).thenReturn(new com.campusmate.attendance.SemesterService.Outlook(jan20, null, List.of(
+                new com.campusmate.attendance.SemesterService.SubjectOutlook("CS301", "DBMS", 31, 40, 77.5, 8, 81.3, 75, 5, 3, true, false))));
+        script.add(calls("semester_outlook", "{\"subjectCode\":\"CS301\"}"));
+        assertThat(mate.reply(1L, "best attendance I can reach in dbms till 20 jan?", List.of()).reply()).contains("DBMS: 8").contains("81.3%");
+        script.add(calls("semester_outlook", "{}"));
+        assertThat(mate.reply(1L, "when does the sem end?", List.of()).reply()).contains("haven't told me");
+        when(tools.lastWorkingDay(1L)).thenReturn(jan20);
+        script.add(calls("semester_outlook", "{}"));
+        assertThat(mate.reply(1L, "when does the sem end?", List.of()).reply()).isEqualTo("Your last working day is Wed 20 Jan.");
+    }
+
+    @Test
+    void aDateTheStudentNeverGaveIsNotOffered() {
+        script.add(calls("offer_last_working_day", "{\"date\":\"2027-01-15\"}"));
+        script.add(says("Which date is it?"));
+        assertThat(mate.reply(1L, "the sem is ending soon", List.of()).actions()).isEmpty();
     }
 
     @Test

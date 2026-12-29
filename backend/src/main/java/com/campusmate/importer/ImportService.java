@@ -103,10 +103,12 @@ public class ImportService {
     private final SubjectMarkRepository marks;
     private final HolidayRepository holidays;
     private final Clock clock;
+    private final com.campusmate.user.UserService users;
 
     public ImportService(SubjectRepository subjects, TimetableSlotRepository slots, AttendanceBaselineRepository baselines,
                          AttendanceRecordRepository records, DeadlineRepository deadlines, ExamRepository exams,
-                         GradeRepository grades, SubjectMarkRepository marks, HolidayRepository holidays, Clock clock) {
+                         GradeRepository grades, SubjectMarkRepository marks, HolidayRepository holidays, Clock clock,
+                         com.campusmate.user.UserService users) {
         this.subjects = subjects;
         this.slots = slots;
         this.baselines = baselines;
@@ -117,6 +119,7 @@ public class ImportService {
         this.marks = marks;
         this.holidays = holidays;
         this.clock = clock;
+        this.users = users;
     }
 
     // ---------------------------------------------------------------- single-type import
@@ -221,6 +224,7 @@ public class ImportService {
         holidays.deleteByUserId(userId);
         subjects.deleteByUserId(userId);
         records.flush();
+        users.newSemester(userId);
     }
 
     /** Quick add: subjects + attendance totals typed in by hand. Codes are made from names when left blank. */
@@ -607,6 +611,7 @@ public class ImportService {
                 if (replace) {
                     slots.deleteByUserId(userId);
                     slots.flush();
+                    users.newSemester(userId);
                 }
                 items.forEach(o -> {
                     SlotRow s = (SlotRow) o;

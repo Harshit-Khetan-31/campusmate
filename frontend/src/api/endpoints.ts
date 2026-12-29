@@ -50,8 +50,11 @@ export const quickAdd = (subjects: { code?: string; name: string; attended: numb
 export const getPending = () => api<PendingCheckin[]>('/checkin/pending')
 export const checkin = (entries: CheckinEntry[]) =>
   api<{ saved: number; summary: AttendanceSummary }>('/checkin', { method: 'POST', body: json({ entries }) })
-export const setTotals = ({ subjectCode, attended, total, adjust, was }: ChatTotals) =>
-  api<{ summary: AttendanceSummary; previous: StoredTotals | null }>('/attendance/totals', { method: 'POST', body: json({ subjectCode, attended, total, adjust, was }) })
+export const setTotals = ({ subjectCode, attended, total, adjust, asOf, was }: ChatTotals) =>
+  api<{ summary: AttendanceSummary; previous: StoredTotals | null; saved: Figures }>('/attendance/totals', { method: 'POST', body: json({ subjectCode, attended, total, adjust, asOf, was }) })
+export const setLastWorkingDay = (date: string | null) => api<User>('/me/last-working-day', { method: 'PUT', body: json({ date }) })
+export const setLabCount = (code: string, countsAs: number) =>
+  api<AttendanceSummary>(`/subjects/${encodeURIComponent(code)}/lab`, { method: 'PATCH', body: json({ countsAs }) })
 export const undoTotals = (body: { subjectCode: string; saved: Figures; previous: StoredTotals | null }) =>
   api<AttendanceSummary>('/attendance/totals/undo', { method: 'POST', body: json(body) })
 export const getRecentCheckins = () => api<RecentCheckin[]>('/checkin/recent')

@@ -121,3 +121,8 @@
 - Safety: Java drops any number the student did not type; a reply that claims "updated" without a button is refused; stale buttons are refused (400); ownership tested.
 - Checked: `scripts/check.sh` passes (259 tests, 0 skipped, throwaway Postgres); about 15 real-AI messages; tap and Undo in headless Chrome at 1366 and 375 px in basic mode. Not checked: a real phone, the live site.
 - Next: commit, push, manual deploy on Render (backend first matters: the button needs the new endpoint), then U2.
+## Done 2026-12-29 (U6.1: Mate counts classes; pushed, waits for the manual deploy on Render)
+- New: last working day, lab rule (both saved after a tap, with Undo), class counts between dates, percentage + date to totals, classes left / best possible percent. Migration `V5__semester_end_and_lab_count.sql` (two added columns) has not run on Neon.
+- Changes for existing students: periods of one lab that were both marked now count once. Saved totals do not change.
+- Real AI and basic mode were tried with the same sentences; browser at 1366 and 375 px in basic mode (Save, Update, Undo, Today after the semester). Not checked: a real phone, the live site, the real student's timetable.
+- Next: manual deploy on Render, then check the live site. Then U6.2.

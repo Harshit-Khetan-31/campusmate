@@ -46,6 +46,12 @@ Always label as a plan based on imported data, assuming all other classes are at
 - Integrated courses (theory + lab): attendance and internals must each be met in every component separately. Built: each part is its own subject (own baseline and
   records) linked with `component_of` + `part`; the course shows the weakest part's zone. Internals are still one marks row per subject.
 
+## Counting classes (ClassCalendar, SemesterMath)
+- One lab session = 1 attendance. Lab periods of one subject with at most 10 minutes between them are one session. `subjects.lab_counts_as` (1..4) is the exception per subject.
+- Not counted: holidays, classes marked cancelled, days after `users.last_working_day`. Every count goes through `CalendarService`.
+- Percentage to counts: total = stored total plus or minus the classes between its date and the new date; attended = every count that shows as that percentage. Several fit: the student picks. None fits: totals up to 3 away, and say so.
+- Outlook: best = (a + left) / (t + left); must attend = smallest x with 100(a + x) >= p(t + left). Always an estimate.
+
 ## GPA
 - SGPA = Σ(credit × gradePoint) / Σ credits (subjects with credits > 0). Grade points from a configurable table
   (default 10-point: O=10, A+=9, A=8, B+=7, B=6, C=5, P=4, F=0).

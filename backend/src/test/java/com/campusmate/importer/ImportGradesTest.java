@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class ImportGradesTest {
 
     private final ImportService service = new ImportService(null, null, null, null, null, null, null, null, null,
-            Clock.fixed(Instant.parse("2026-12-19T00:00:00Z"), ZoneOffset.UTC));
+            Clock.fixed(Instant.parse("2026-12-19T00:00:00Z"), ZoneOffset.UTC), null);
 
     private Parsed parse(String csv) {
         var table = TableReader.readCsv("grades.csv", csv.getBytes(StandardCharsets.UTF_8));

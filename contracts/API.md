@@ -14,9 +14,10 @@ Dates `YYYY-MM-DD`, times `HH:mm`. All numbers are computed in Java from the sig
 | POST | /auth/demo | – | `{token,user}`: a fresh private demo account already loaded with sample data (one click, no sign-up). Never kept |
 | POST | /auth/renew | – (kept login) | `{token}`: the same login with a fresh 30 days. 403 FORBIDDEN for a login that is not kept |
 | POST | /auth/logout-all | – (login) | `{signedOut:true}`: every token of this student stops working, this one too |
-| GET | /me | – | `User` = `{id,name,email,thresholdPercent,clearPercent|null,hasData,demo}` |
+| GET | /me | – | `User` = `{id,name,email,thresholdPercent,clearPercent|null,lastWorkingDay|null,hasData,demo}` |
 | PATCH | /me/settings | `{thresholdPercent (50–100), clearPercent (51–100, above the rule) or null/omitted for none}` | `User`. `clearPercent` = the college's minimum requirement (e.g. 85): at least it is clear, from the rule up to it the student can apply for the HOD's condonation, below the rule is not eligible |
 | PATCH | /subjects/{code}/component | `{componentOf: code|null, part: THEORY|LAB}` | `AttendanceSummary`. Links a subject as the theory/lab part of another (integrated course); null unlinks. 400 for itself, nesting or a bad part; 404 for an unknown subject |
+| PUT | /me/last-working-day | `{date|null}` (at most a year from today) | `User`. After this day no classes are counted, asked about or planned; null = not known. A new timetable or deleting the data clears a day that is over |
 | DELETE | /me/data | – | `{deleted:true}`: removes all of your imported data and check-ins; the account and settings stay |
 
 ## Your data (import)
@@ -28,8 +29,9 @@ Dates `YYYY-MM-DD`, times `HH:mm`. All numbers are computed in Java from the sig
 | POST | /import/auto | multipart `files` (1..10), `mode` = preview/commit, `replace` = true/false (for `grades` and `marks`, replace swaps only the semesters that are in the file; other semesters stay) | `[ImportResult]`: type detected from headers (or sheet name for .xlsx); on commit, every valid file is saved in one transaction and files with errors are skipped |
 | GET | /subjects | – | `[SubjectInfo]` = `{code, name, credits, part|null, componentOf|null, hasAttendance, inTimetable}`: every subject you have, wherever it came from. The attendance form uses the ones with `hasAttendance:false` |
 | PATCH | /subjects/{code} | `{name (1..120), credits? (0..40)}` | `[SubjectInfo]` (rename: timetable photos give short names) |
+| PATCH | /subjects/{code}/lab | `{countsAs}` (1..4) | `AttendanceSummary`. How many attendances one lab session of this subject counts as (normally 1). Lab periods straight after each other are one session |
 | POST | /attendance/quick | `{subjects:[{code?, name, attended, total}]}` (1..20) | `AttendanceSummary` (creates/updates subjects + baseline as of today) |
-| POST | /attendance/totals | `{subjectCode, attended, total, adjust?, was?:{attended,total}}` | `{summary, previous:{attended,total,asOf}|null}`. Sets one existing subject's totals. Normally they count up to today (earlier unmarked classes are taken as included). `adjust:true` = classes were added to the current figures: the "as of" date and unmarked classes stay. `was` = the figures the student saw; if they changed meanwhile, 400 and nothing is saved |
+| POST | /attendance/totals | `{subjectCode, attended, total, adjust?, asOf?, was?:{attended,total}}` | `{summary, previous:{attended,total,asOf}|null, saved:{attended,total}}`. Sets one existing subject's totals. Normally they count up to today, or up to `asOf` (never later than today): earlier unmarked classes are taken as included, later ones are added on top. `saved` = the subject's live figures afterwards. `adjust:true` = classes were added to the current figures: the "as of" date and unmarked classes stay. `was` = the figures the student saw; if they changed meanwhile, 400 and nothing is saved |
 | POST | /attendance/totals/undo | `{subjectCode, saved:{attended,total}, previous:{attended,total,asOf}|null}` | `AttendanceSummary`. Puts `previous` back (null = there were no totals). 400 if the subject's figures are no longer `saved` |
 | POST | /demo/sample | – | `{imported:{type:count}}`: replaces your data with the sample data. **Guest (demo) accounts only**; real accounts get 403 FORBIDDEN |
 | POST | /import/photo | multipart `image` (JPG/PNG/WebP, up to 5 MB), `type` optional (subjects, timetable, attendance-summary, deadlines, exams, holidays, grades, marks) | `PhotoRead` (nothing saved). 503 AI_UNAVAILABLE when no AI key is set or the AI call fails |
@@ -63,7 +65,7 @@ WENT counts present, BUNKED absent, CANCELLED not counted; leave (`L`) counts ab
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
 | POST | /planner/days-off | `{from, to, stayClear?}` (≤ 120 days). With a `clearPercent`: `stayClear` omitted/true plans to stay at it or more, false plans against the rule only | `PlannerResult` |
-| GET | /timetable/today | – | `{date, classes:[{start,end,subjectCode,subjectName,room,kind,nowOrNext}]}`, `nowOrNext` = NOW/NEXT/DONE/LATER |
+| GET | /timetable/today | – | `{date, classes:[{start,end,subjectCode,subjectName,room,kind,nowOrNext,countsAs}]}`, `nowOrNext` = NOW/NEXT/DONE/LATER; lab periods straight after each other are one class, `countsAs` = attendances it counts as; empty after the last working day. Also `lastWorkingDay` (or null) |
 | GET | /timetable/week | – | `{days:{MONDAY:[...],...}}` |
 | GET | /deadlines | `days` (default 14, 0 = all) | `[{id,title,subjectCode,due,daysLeft,done}]` |
 | PATCH | /deadlines/{id} | `{done}` | deadline |
@@ -106,7 +108,9 @@ Mate answers in the language of the student's message (English, Hinglish, or Hin
 `Action` = `{label, type:"CHECKIN", entry:{date,start,subjectCode,status}}`: a confirm button. The **frontend** calls
 `POST /checkin` with `entry` only when the student taps it; the AI never writes data. The second kind is
 `{label, type:"TOTALS", totals:{subjectCode, subjectName, attended, total, adjust, was:{attended,total}|null}}` (new totals the student typed): on a tap
-the frontend calls `POST /attendance/totals`, then offers Undo (`contracts/examples/chat-totals.json`).
+the frontend calls `POST /attendance/totals`, then offers Undo (`contracts/examples/chat-totals.json`). `totals.asOf` may be set (figures up to that day). Two more kinds:
+`{label, type:"LAST_DAY", lastDay:{date, was|null}}` → `PUT /me/last-working-day`, and
+`{label, type:"LAB_COUNT", labCount:{subjectCode, subjectName, countsAs, was}}` → `PATCH /subjects/{code}/lab`. Undo sends `was` back (`contracts/examples/chat-last-day.json`, `chat-lab-count.json`).
 
 ## Chat tools (the only things the AI may call)
 `attendance_summary()`, `safe_to_skip(subjectCode)`, `what_if(subjectCode, attendNext, missNext)`,
@@ -115,8 +119,11 @@ the frontend calls `POST /attendance/totals`, then offers Undo (`contracts/examp
 `gpa_target(targetCgpa,nextSemCredits)`, `marks_needed(subjectCode,grade)`, `marks_plan(targetCgpa|targetSgpa)`, `pending_checkins()`,
 `timetable_day(date)`, `attendance_history(subjectCode?)`, `holidays()`, `my_rules()`, `offer_checkin(subjectCode, status)` (only prepares the
 confirm button for today's class; nothing is saved until the student taps it),
-`offer_totals(updates:[{subjectCode, attended?, total?, addAttended?, addTotal?, percent?}])` (only prepares Update buttons for new attendance totals.
-Java takes a number only if the student typed it, works out old and new figures, and asks for class counts when there is only a percentage).
+`count_classes(from, to, subjectCode?)` (classes in the timetable between two dates, without holidays, cancelled classes and days after the last working day),
+`semester_outlook(subjectCode?, until?)` (classes left, best possible percent, how many must be attended and can be missed),
+`offer_last_working_day(date)` and `offer_lab_count(subjectCode, countsAs)` (only prepare a Save button),
+`offer_totals(updates:[{subjectCode, attended?, total?, addAttended?, addTotal?, percent?, until?}])` (only prepares Update buttons for new attendance totals.
+Java takes a number only if the student typed it, works out old and new figures, and turns a percentage into class counts by counting the timetable up to `until`; it asks when that is not possible).
 All run as the signed-in user. No tool takes a user id. No tool writes data.
 
 ## Error codes

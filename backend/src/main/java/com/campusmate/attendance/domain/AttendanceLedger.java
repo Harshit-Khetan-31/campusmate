@@ -28,7 +28,11 @@ public final class AttendanceLedger {
     public record Baseline(String subjectCode, int attended, int total, LocalDate asOf) {
     }
 
-    public record Mark(String subjectCode, LocalDate date, LocalTime start, RecordStatus status) {
+    /** weight = attendances this class counts as (a lab can count as more than one, see {@link ClassCalendar}). */
+    public record Mark(String subjectCode, LocalDate date, LocalTime start, RecordStatus status, int weight) {
+        public Mark(String subjectCode, LocalDate date, LocalTime start, RecordStatus status) {
+            this(subjectCode, date, start, status, 1);
+        }
     }
 
     public record Counts(int attended, int total) {
@@ -58,8 +62,8 @@ public final class AttendanceLedger {
             }
             int[] c = acc.computeIfAbsent(m.subjectCode(), k -> new int[2]);
             switch (m.status()) {
-                case PRESENT -> { c[0]++; c[1]++; }
-                case ABSENT, LEAVE -> c[1]++;
+                case PRESENT -> { c[0] += m.weight(); c[1] += m.weight(); }
+                case ABSENT, LEAVE -> c[1] += m.weight();
                 case CANCELLED -> { }
             }
         }

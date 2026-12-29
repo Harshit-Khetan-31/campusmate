@@ -11,6 +11,7 @@ import com.campusmate.attendance.domain.AttendanceLedger;
 import com.campusmate.attendance.domain.AttendanceMath;
 import com.campusmate.attendance.domain.AttendanceStatus;
 import com.campusmate.attendance.domain.AttendanceZone;
+import com.campusmate.attendance.domain.ClassCalendar;
 import com.campusmate.attendance.domain.TotalsUpdate;
 import com.campusmate.common.CampusMateException;
 import com.campusmate.common.ErrorCode;
@@ -41,10 +42,11 @@ public class AttendanceService {
     private final CheckinService checkins;
     private final TimetableSlotRepository slots;
     private final Clock clock;
+    private final CalendarService calendars;
 
     public AttendanceService(SubjectRepository subjects, AttendanceBaselineRepository baselines,
                              AttendanceRecordRepository records, UserService users, CheckinService checkins,
-                             TimetableSlotRepository slots, Clock clock) {
+                             TimetableSlotRepository slots, Clock clock, CalendarService calendars) {
         this.slots = slots;
         this.subjects = subjects;
         this.baselines = baselines;
@@ -52,6 +54,7 @@ public class AttendanceService {
         this.users = users;
         this.checkins = checkins;
         this.clock = clock;
+        this.calendars = calendars;
     }
 
     public AttendanceSummary summary(long userId) {
@@ -59,8 +62,9 @@ public class AttendanceService {
         Integer clear = users.clearPercent(userId);
         List<AttendanceBaseline> base = baselines.findByUserId(userId);
         List<AttendanceRecord> recs = records.findByUserId(userId);
-        Map<String, AttendanceLedger.Counts> live = AttendanceLedger.liveCounts(toBaselines(base), toMarks(recs));
         Map<String, Subject> meta = subjectMeta(userId);
+        ClassCalendar calendar = calendars.of(userId, List.copyOf(meta.values()));
+        Map<String, AttendanceLedger.Counts> live = AttendanceLedger.liveCounts(toBaselines(base), calendar.weigh(toMarks(recs)));
         Map<String, String> names = subjectNames(userId);
         Map<String, List<String>> partsOf = partsOf(meta);
 
@@ -77,7 +81,7 @@ public class AttendanceService {
         list.sort(Comparator.comparing(SubjectAttendance::subjectCode));
         AttendanceFigures all = AttendanceMath.evaluate(sumA, sumT, p);
         LocalDate asOf = latest(base, recs);
-        return new AttendanceSummary(asOf, checkins.pending(userId, base, recs, names).size(), p, clear,
+        return new AttendanceSummary(asOf, checkins.pending(calendar, base, recs, names).size(), p, clear,
                 new Overall(sumA, sumT, all.percent(), all.status()), list, integrated(list, names));
     }
 
@@ -199,7 +203,7 @@ public class AttendanceService {
 
     /** Old and new figures for the student to check. Saves nothing. */
     @Transactional(readOnly = true)
-    public AttendanceDtos.TotalsPreview previewTotals(long userId, String code, TotalsUpdate update) {
+    public AttendanceDtos.TotalsPreview previewTotals(long userId, String code, TotalsUpdate update, LocalDate upTo) {
         String subject = existing(userId, code);
         AttendanceLedger.Counts live = live(userId, subject);
         AttendanceLedger.Counts now = live == null ? new AttendanceLedger.Counts(0, 0) : live;
@@ -213,8 +217,10 @@ public class AttendanceService {
         SubjectAttendance after = dto(subject, meta.containsKey(subject) ? meta.get(subject).getName() : subject,
                 AttendanceMath.evaluate(target.attended(), target.total(), p), p, users.clearPercent(userId), meta.get(subject), partsOf(meta));
         LocalDate today = LocalDate.now(clock);
-        boolean upToToday = TotalsUpdate.baseline(subject, stored(userId, subject), now, target, update.adjust(), today).asOf().equals(today);
-        return new AttendanceDtos.TotalsPreview(before, target.attended(), target.total(), after, upToToday);
+        AttendanceLedger.Baseline next = TotalsUpdate.baseline(subject, stored(userId, subject), now, target, update.adjust(), notLater(upTo, today));
+        AttendanceLedger.Counts board = AttendanceLedger.liveCounts(List.of(next), marks(userId).stream().filter(m -> m.subjectCode().equals(subject)).toList()).get(subject);
+        return new AttendanceDtos.TotalsPreview(before, target.attended(), target.total(), after, next.asOf().equals(today),
+                new AttendanceDtos.Figures(board.attended(), board.total()));
     }
 
     /** Saves new totals after the student confirmed them. Marks are kept, so {@link #undoTotals} can bring everything back. */
@@ -231,9 +237,11 @@ public class AttendanceService {
         }
         AttendanceLedger.Baseline old = stored(userId, code);
         AttendanceLedger.Baseline next = TotalsUpdate.baseline(code, old, live == null ? new AttendanceLedger.Counts(0, 0) : live, target,
-                r.adjust(), LocalDate.now(clock));
+                r.adjust(), notLater(r.asOf(), LocalDate.now(clock)));
         store(userId, next);
-        return new AttendanceDtos.TotalsResult(summary(userId), old == null ? null : new AttendanceDtos.StoredTotals(old.attended(), old.total(), old.asOf()));
+        AttendanceLedger.Counts saved = live(userId, code);
+        return new AttendanceDtos.TotalsResult(summary(userId), old == null ? null : new AttendanceDtos.StoredTotals(old.attended(), old.total(), old.asOf()),
+                new AttendanceDtos.Figures(saved.attended(), saved.total()));
     }
 
     @Transactional
@@ -254,6 +262,11 @@ public class AttendanceService {
         return summary(userId);
     }
 
+    /** Totals cannot hold classes that have not happened yet. */
+    private static LocalDate notLater(LocalDate asked, LocalDate today) {
+        return asked == null || asked.isAfter(today) ? today : asked;
+    }
+
     private void store(long userId, AttendanceLedger.Baseline b) {
         baselines.findByUserIdAndSubjectCode(userId, b.subjectCode()).ifPresentOrElse(
                 x -> x.update(b.attended(), b.total(), b.asOf()),
@@ -261,13 +274,18 @@ public class AttendanceService {
         baselines.flush();
     }
 
-    private AttendanceLedger.Baseline stored(long userId, String code) {
+    AttendanceLedger.Baseline stored(long userId, String code) {
         return toBaselines(baselines.findByUserIdAndSubjectCode(userId, code).stream().toList()).stream().findFirst().orElse(null);
     }
 
     /** Current figures, or null when this subject has no attendance yet. */
-    private AttendanceLedger.Counts live(long userId, String code) {
-        return AttendanceLedger.liveCounts(toBaselines(baselines.findByUserId(userId)), toMarks(records.findByUserId(userId))).get(code);
+    AttendanceLedger.Counts live(long userId, String code) {
+        return AttendanceLedger.liveCounts(toBaselines(baselines.findByUserId(userId)), marks(userId)).get(code);
+    }
+
+    /** The student's marks, each with what its class counts as. */
+    List<AttendanceLedger.Mark> marks(long userId) {
+        return calendars.of(userId).weigh(toMarks(records.findByUserId(userId)));
     }
 
     private static boolean same(AttendanceLedger.Counts live, AttendanceDtos.Figures f) {
@@ -279,7 +297,7 @@ public class AttendanceService {
     }
 
     /** The code as stored, only if the student has this subject. */
-    private String existing(long userId, String code) {
+    String existing(long userId, String code) {
         String c = code.trim().toUpperCase(Locale.ROOT);
         if (subjects.findByUserIdAndCode(userId, c).isEmpty() && baselines.findByUserIdAndSubjectCode(userId, c).isEmpty()) {
             throw new CampusMateException(ErrorCode.NOT_FOUND, "No subject " + c + ".");

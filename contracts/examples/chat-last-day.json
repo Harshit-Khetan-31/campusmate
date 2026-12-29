@@ -1,0 +1,24 @@
+{
+  "success": true,
+  "data": {
+    "reply": "Last working day: Wed 20 Jan. After that I won't count, ask about or plan any classes. Tap below to save it.",
+    "mode": "ai",
+    "mood": "neutral",
+    "toolsUsed": [
+      "offer_last_working_day"
+    ],
+    "suggestions": [],
+    "actions": [
+      {
+        "label": "Save Wed 20 Jan as last working day",
+        "type": "LAST_DAY",
+        "lastDay": {
+          "date": "2027-01-20",
+          "was": null
+        }
+      }
+    ],
+    "note": null
+  },
+  "error": null
+}

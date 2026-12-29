@@ -3,7 +3,7 @@
 export type Status = 'SAFE' | 'WARNING' | 'DANGER' | 'NO_CLASSES'
 export type Mood = 'chill' | 'careful' | 'nudge' | 'motivate' | 'honest' | 'neutral'
 
-export type User = { id: number; name: string; email: string; thresholdPercent: number; clearPercent: number | null; hasData: boolean; demo: boolean }
+export type User = { id: number; name: string; email: string; thresholdPercent: number; clearPercent: number | null; lastWorkingDay: string | null; hasData: boolean; demo: boolean }
 export type Zone = 'CLEAR' | 'CONDONATION' | 'NOT_ELIGIBLE' | 'NO_CLASSES'
 export type AuthResult = { token: string; user: User }
 /** What the AI read from a photo: a draft in the CSV template's columns, checked by the student before import. */
@@ -61,8 +61,10 @@ export type ClassItem = {
   room: string | null
   kind: 'LECTURE' | 'LAB' | 'TUTORIAL'
   nowOrNext: When
+  /** Attendances this class counts as (some labs count as more than one). */
+  countsAs: number
 }
-export type Today = { date: string; classes: ClassItem[] }
+export type Today = { date: string; classes: ClassItem[]; lastWorkingDay: string | null }
 export type Week = { days: Partial<Record<string, ClassItem[]>> }
 
 export type PlannerResult = {
@@ -180,8 +182,11 @@ export type ImportResult = {
 export type Figures = { attended: number; total: number }
 export type StoredTotals = Figures & { asOf: string }
 /** New totals the student typed in the chat. was = the figures they were shown. */
-export type ChatTotals = Figures & { subjectCode: string; subjectName: string; adjust: boolean; was: Figures | null }
+export type ChatTotals = Figures & { subjectCode: string; subjectName: string; adjust: boolean; asOf?: string | null; was: Figures | null }
+export type LastDay = { date: string; was: string | null }
+export type LabCount = { subjectCode: string; subjectName: string; countsAs: number; was: number }
 export type ChatAction = { label: string; type: 'CHECKIN'; entry: CheckinEntry } | { label: string; type: 'TOTALS'; totals: ChatTotals }
+  | { label: string; type: 'LAST_DAY'; lastDay: LastDay } | { label: string; type: 'LAB_COUNT'; labCount: LabCount }
 export type ChatReply = {
   reply: string
   mode: 'ai' | 'rules'

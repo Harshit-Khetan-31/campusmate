@@ -161,9 +161,10 @@ public class LlmChatEngine implements ChatEngine {
                         + "Call the right tool if you need it, then answer the student again using only numbers copied from tool results. Do not mention this check.)"));
                 continue;
             }
-            Optional<ChatReply> totals = totals(userId, calls, subjects, message, history, lang.english());
-            if (totals.isPresent()) {
-                return totals.get();
+            fixYears(calls, message, history);
+            Optional<ChatReply> worded = worded(userId, calls, subjects, message, history, lang.english());
+            if (worded.isPresent()) {
+                return worded.get();
             }
             if (calls.size() == 1 && "offer_checkin".equals(calls.path(0).path("function").path("name").asText())) {
                 Optional<ChatReply> button = button(userId, parseArgs(calls.path(0).path("function").path("arguments").asText("{}")), subjects, lang.english());
@@ -247,19 +248,155 @@ public class LlmChatEngine implements ChatEngine {
         return false;
     }
 
+    /** Java words these answers itself: a wrong word around a right number would be harmful, and several can come in one message. */
+    private static final Set<String> JAVA_WORDED = Set.of("offer_totals", "offer_last_working_day", "offer_lab_count", "count_classes", "semester_outlook");
+    private static final Pattern DAY_WORD = Pattern.compile("\\b(?:today|aaj|yesterday|tomorrow|kal|parso|mon|tue|wed|thu|fri|sat|sun)[a-z]*\\b");
+
     /**
-     * New totals the student typed. The AI only says which number belongs to which subject: a number the student did not type
-     * (or that is not the current figure) is thrown away, and Java words the answer and the buttons.
+     * New totals, the semester's last day and class counts. The AI only says which number or date belongs to which subject: what the
+     * student did not type (or is not the current figure) is thrown away.
      */
-    private Optional<ChatReply> totals(long userId, JsonNode calls, List<SubjectInfo> subjects, String message, List<Turn> history, boolean english) {
+    private Optional<ChatReply> worded(long userId, JsonNode calls, List<SubjectInfo> subjects, String message, List<Turn> history, boolean english) {
+        List<JsonNode> mine = new ArrayList<>();
+        calls.forEach(c -> {
+            if (JAVA_WORDED.contains(name(c))) {
+                mine.add(c);
+            }
+        });
+        boolean offers = mine.stream().anyMatch(c -> name(c).startsWith("offer_"));
+        if (mine.isEmpty() || (mine.size() < calls.size() && !offers)) {
+            return Optional.empty(); // mixed with other lookups: the AI answers from all results together
+        }
+        Optional<ChatReply> end = offers ? Optional.empty() : rules.semesterEnd(userId, message, english);
+        if (end.isPresent()) {
+            return end.map(r -> RuleBasedChatEngine.join(List.of(r), mode()));
+        }
+        List<ChatReply> parts = new ArrayList<>();
+        LocalDate lastDay = null;
+        // "it's updated till 30 Dec, count both": the percentages came a message earlier, and the AI often only counts classes
+        Optional<List<TotalsText.Ask>> carried = mine.stream().anyMatch(c -> "offer_totals".equals(name(c)) && !args(c).path("updates").isEmpty())
+                ? Optional.empty() : rules.carried(userId, message, history);
+        if (carried.isEmpty() && mine.stream().allMatch(c -> "offer_last_working_day".equals(name(c)))) { // figures next to the last day, which the AI skipped
+            carried = rules.totalsIn(userId, message, List.of()).filter(x -> !x.isEmpty());
+        }
+        try {
+            for (JsonNode c : mine) {
+                if ("offer_last_working_day".equals(name(c))) {
+                    LocalDate d = date(args(c).path("date"));
+                    if (d != null && typed(d, message, history)) {
+                        lastDay = d;
+                        parts.add(rules.lastDay(userId, d, english));
+                    }
+                }
+            }
+            if (lastDay == null && (offers || carried.isPresent())) {
+                lastDay = rules.lastDayIn(message).orElse(null); // the AI left it out
+                if (lastDay != null) {
+                    parts.add(rules.lastDay(userId, lastDay, english));
+                }
+            }
+            if (carried.isPresent()) {
+                parts.add(rules.totals(userId, carried.get(), List.of(), english));
+                return Optional.of(RuleBasedChatEngine.join(parts, mode()));
+            }
+            for (JsonNode c : mine) {
+                JsonNode a = args(c);
+                String code = subjects.stream().map(SubjectInfo::code).filter(x -> x.equalsIgnoreCase(a.path("subjectCode").asText("").trim())).findFirst().orElse(null);
+                if (code == null && !a.path("subjectCode").asText("").isBlank()) {
+                    continue; // not one of their subjects
+                }
+                switch (name(c)) {
+                    case "offer_lab_count" -> {
+                        int n = a.path("countsAs").asInt(0);
+                        if (code != null && message.toLowerCase(Locale.ROOT).matches("(?s).*\\b(?:" + n + "|one|two|three|four|ek|do|teen|char|chaar|double)\\b.*")) {
+                            parts.add(rules.labCount(userId, code, n, english));
+                        }
+                    }
+                    case "count_classes" -> {
+                        LocalDate to = date(a.path("to"));
+                        if (RuleBasedChatEngine.asksWhatIsLeft(message)) {
+                            parts.add(rules.outlook(userId, code, to != null && to.isAfter(tools.today()) ? to : lastDay, english));
+                        } else if (to != null || lastDay != null) {
+                            parts.add(rules.count(userId, code, date(a.path("from")), rules.countTo(message, to == null || (lastDay != null && to.isAfter(lastDay)) ? lastDay : to), english));
+                        }
+                    }
+                    case "semester_outlook" -> {
+                        LocalDate until = date(a.path("until"));
+                        until = until != null && typed(until, message, history) ? until : rules.aheadIn(message);
+                        parts.add(rules.outlook(userId, code, until == null ? lastDay : until, english));
+                    }
+                    default -> { }
+                }
+            }
+            totals(userId, mine, subjects, message, history, lastDay, english).ifPresent(parts::add);
+        } catch (CampusMateException e) {
+            if (parts.isEmpty()) {
+                return Optional.empty(); // "no timetable yet": the tool result tells the AI
+            }
+        }
+        if (parts.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(RuleBasedChatEngine.join(parts, mode()));
+    }
+
+    /** The AI writes full dates and gets the year of "5 jan" wrong around New Year. The student's own words decide, else the nearest such day. */
+    private void fixYears(JsonNode calls, String message, List<Turn> history) {
+        LocalDate today = tools.today();
+        List<LocalDate> spoken = SpokenDate.all(history.stream().filter(Turn::fromStudent).map(Turn::text).collect(Collectors.joining(" ; ")) + " ; " + message, today);
+        for (JsonNode c : calls) {
+            if (c.path("function") instanceof ObjectNode f) {
+                JsonNode args = args(c);
+                fixYears(args, spoken, today);
+                f.put("arguments", args.toString());
+            }
+        }
+    }
+
+    private static void fixYears(JsonNode n, List<LocalDate> spoken, LocalDate today) {
+        if (n instanceof ObjectNode o) {
+            for (String key : List.of("date", "from", "to", "until")) {
+                LocalDate d = date(o.path(key));
+                if (d != null) {
+                    o.put(key, spoken.stream().filter(x -> x.getMonth() == d.getMonth() && x.getDayOfMonth() == d.getDayOfMonth()).reduce((a, b) -> b)
+                            .orElseGet(() -> SpokenDate.nearest(d, today)).toString());
+                }
+            }
+        }
+        n.forEach(x -> fixYears(x, spoken, today));
+    }
+
+    private static String name(JsonNode call) {
+        return call.path("function").path("name").asText();
+    }
+
+    private JsonNode args(JsonNode call) {
+        return parseArgs(call.path("function").path("arguments").asText("{}"));
+    }
+
+    private static LocalDate date(JsonNode n) {
+        try {
+            return n.asText("").isBlank() ? null : LocalDate.parse(n.asText().trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    /** A date to save must be one the student gave: its day number, or a word like "today" or "Friday". */
+    private boolean typed(LocalDate d, String message, List<Turn> history) {
+        String all = history.stream().filter(Turn::fromStudent).map(Turn::text).collect(Collectors.joining(" ; ")) + " ; " + message;
+        return SpokenDate.all(all, tools.today()).contains(d) || TotalsText.typed(message, history).contains(d.getDayOfMonth()) || DAY_WORD.matcher(all.toLowerCase(Locale.ROOT)).find();
+    }
+
+    private Optional<ChatReply> totals(long userId, List<JsonNode> calls, List<SubjectInfo> subjects, String message, List<Turn> history, LocalDate lastDay, boolean english) {
         List<TotalsText.Ask> asks = new ArrayList<>();
         List<String> unknown = new ArrayList<>();
         Set<Integer> typed = TotalsText.typed(message, history);
-        for (JsonNode c : calls) {
-            if (!"offer_totals".equals(c.path("function").path("name").asText())) {
-                continue;
-            }
-            for (JsonNode u : parseArgs(c.path("function").path("arguments").asText("{}")).path("updates")) {
+        Set<BigDecimal> percents = TotalsText.percents(message, history);
+        LocalDate said = SpokenDate.all(message, tools.today()).stream().reduce((a, b) -> b).orElse(lastDay); // the AI sometimes leaves the date out
+        List<JsonNode> mine = calls.stream().filter(c -> "offer_totals".equals(name(c))).toList();
+        for (JsonNode c : mine) {
+            for (JsonNode u : args(c).path("updates")) {
                 String code = u.path("subjectCode").asText("").trim();
                 Optional<SubjectInfo> s = subjects.stream().filter(x -> x.code().equalsIgnoreCase(code)).findFirst();
                 if (s.isEmpty()) {
@@ -268,16 +405,17 @@ public class LlmChatEngine implements ChatEngine {
                     }
                     continue;
                 }
-                asks.add(new TotalsText.Ask(s.get().code(), update(userId, s.get().code(), u, typed), u.hasNonNull("percent") || message.contains("%")));
+                BigDecimal percent = u.path("percent").isNumber() ? u.path("percent").decimalValue().stripTrailingZeros() : null;
+                LocalDate until = date(u.path("until"));
+                asks.add(new TotalsText.Ask(s.get().code(), update(userId, s.get().code(), u, typed), percent != null && percents.contains(percent) ? percent : null,
+                        until != null && typed(until, message, history) ? until : said));
             }
         }
-        boolean nothingYet = calls.size() == 1 && "offer_totals".equals(calls.path(0).path("function").path("name").asText())
-                && parseArgs(calls.path(0).path("function").path("arguments").asText("{}")).path("updates").isEmpty(); // "update my attendance": Java asks for the rest
+        boolean nothingYet = mine.size() == 1 && args(mine.get(0)).path("updates").isEmpty(); // "update my attendance": Java asks for the rest
         if ((asks.isEmpty() && !nothingYet) || asks.size() > 20) {
             return Optional.empty(); // the tool result below tells the AI what is missing
         }
-        ChatReply r = rules.totals(userId, asks, unknown, english);
-        return Optional.of(new ChatReply(r.reply(), mode(), r.mood(), r.toolsUsed(), List.of(), r.actions(), null));
+        return Optional.of(rules.totals(userId, asks, unknown, english));
     }
 
     private TotalsUpdate update(long userId, String code, JsonNode u, Set<Integer> typed) {
@@ -387,6 +525,10 @@ public class LlmChatEngine implements ChatEngine {
         }
     }
 
+    private static String blankToNull(String s) {
+        return s.isBlank() ? null : s;
+    }
+
     private static int clamp(int v, int lo, int hi) {
         return Math.max(lo, Math.min(hi, v));
     }
@@ -414,6 +556,11 @@ public class LlmChatEngine implements ChatEngine {
             case "attendance_history" -> tools.attendanceHistory(userId, a.path("subjectCode").asText(""));
             case "holidays" -> tools.holidays(userId);
             case "my_rules" -> tools.myRules(userId);
+            case "count_classes" -> tools.countClasses(userId, blankToNull(a.path("subjectCode").asText("")), date(a.path("from")),
+                    date(a.path("to")) == null ? tools.today() : date(a.path("to")));
+            case "semester_outlook" -> tools.outlook(userId, blankToNull(a.path("subjectCode").asText("")), date(a.path("until")));
+            case "offer_last_working_day" -> Map.of("error", "Ask for the date of the last working day.");
+            case "offer_lab_count" -> Map.of("error", "Ask which subject's lab, and how many attendances one lab counts as.");
             case "offer_totals" -> Map.of("error", "No known subject in updates. Ask which of their subjects they mean, and for classes attended out of total.");
             default -> Map.of("error", "There is no tool called " + name + ".");
         };
@@ -444,7 +591,7 @@ public class LlmChatEngine implements ChatEngine {
             List<DayClass> stay = new ArrayList<>(), free = new ArrayList<>();
             d.classes().forEach(c -> {
                 int left = spare.getOrDefault(c.subjectCode(), 0);
-                boolean skippable = off || left > 0;
+                boolean skippable = off || left >= c.countsAs();
                 (skippable ? free : stay).add(new DayClass(c.subjectCode(), names.getOrDefault(c.subjectCode(), c.subjectCode()), c.start(), off || !skippable ? null : left));
             });
             return new DayView(d.date(), off ? "YES" : "NO, only some classes", stay, free);
@@ -556,12 +703,20 @@ public class LlmChatEngine implements ChatEngine {
         ObjectNode offer = params("subjectCode", "string", "status", "string");
         ((ObjectNode) offer.path("properties").path("status")).putArray("enum").add("WENT").add("BUNKED").add("CANCELLED");
         list.add(tool("offer_checkin", "Show a button to mark today's class. Only when the student says they went, bunked, are bunking, or it was cancelled.", offer));
+        ObjectNode count = params("subjectCode", "string", "from", "string", "to", "string");
+        count.putArray("required").add("to");
+        list.add(tool("count_classes", "How many classes were or will be held between two dates. subjectCode empty = all subjects. from empty = since their totals were last updated. When they also gave a percentage to save, use offer_totals instead.", count));
+        ObjectNode outlook = params("subjectCode", "string", "until", "string");
+        outlook.putArray("required");
+        list.add(tool("semester_outlook", "Classes left until a date (empty = the last working day), the highest percent still possible, how many must be attended and can be missed. Also for 'when does the sem end'. subjectCode empty = all.", outlook));
+        list.add(tool("offer_last_working_day", "Button to save the last working day of the semester. Whenever they say when the semester or classes end or ended.", params("date", "string")));
+        list.add(tool("offer_lab_count", "Button to save how many attendances one lab session of a subject counts as.", params("subjectCode", "string", "countsAs", "integer")));
         ObjectNode totals = params("updates", "array");
-        ObjectNode item = params("subjectCode", "string", "attended", "integer", "total", "integer", "addAttended", "integer", "addTotal", "integer", "percent", "number");
+        ObjectNode item = params("subjectCode", "string", "attended", "integer", "total", "integer", "addAttended", "integer", "addTotal", "integer", "percent", "number", "until", "string");
         item.putArray("required").add("subjectCode");
         ((ObjectNode) totals.path("properties").path("updates")).set("items", item);
         list.add(tool("offer_totals", "Show buttons to update attendance totals. Whenever the student tells new attendance or asks to update it, also with only a percentage. Copy only numbers they typed, never calculate. "
-                + "'43 out of 49': attended 43, total 49. 'she gave me 3 classes': addAttended 3. 'I went to 2 more': addAttended 2, addTotal 2. Only '87%': percent 87. No subject or numbers yet: an empty list.", totals));
+                + "'43 out of 49': attended 43, total 49. 'she gave me 3 classes': addAttended 3. 'I went to 2 more': addAttended 2, addTotal 2. Only '87%': percent 87, the app counts the classes itself. until = the date their figures are from, if they gave one, also when it comes in a later message (repeat the percents then). No subject or numbers yet: an empty list.", totals));
         return list;
     }
 

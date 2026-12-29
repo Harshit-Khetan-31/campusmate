@@ -9,6 +9,7 @@ import com.campusmate.attendance.AttendanceDtos.TotalsPreview;
 import com.campusmate.attendance.AttendanceDtos.WhatIfResult;
 import com.campusmate.attendance.AttendanceService;
 import com.campusmate.attendance.CheckinService;
+import com.campusmate.attendance.SemesterService;
 import com.campusmate.attendance.domain.TotalsUpdate;
 import com.campusmate.deadline.DeadlineService;
 import com.campusmate.deadline.DeadlineService.DeadlineDto;
@@ -48,12 +49,13 @@ public class StudentTools {
     private final GpaService gpa;
     private final MarksService marks;
     private final UserService users;
+    private final SemesterService semester;
     private final HolidayRepository holidayRepository;
     private final Clock clock;
 
     public StudentTools(AttendanceService attendance, CheckinService checkins, PlannerService planner,
                         TimetableService timetable, DeadlineService deadlines, ExamService exams, GpaService gpa,
-                        MarksService marks, UserService users,
+                        MarksService marks, UserService users, SemesterService semester,
                         HolidayRepository holidayRepository, Clock clock) {
         this.attendance = attendance;
         this.checkins = checkins;
@@ -64,6 +66,7 @@ public class StudentTools {
         this.gpa = gpa;
         this.marks = marks;
         this.users = users;
+        this.semester = semester;
         this.holidayRepository = holidayRepository;
         this.clock = clock;
     }
@@ -77,9 +80,24 @@ public class StudentTools {
     }
 
     /** Old and new figures for totals the student typed. Saves nothing. */
-    public TotalsPreview previewTotals(long userId, String subjectCode, TotalsUpdate update) {
-        return attendance.previewTotals(userId, subjectCode, update);
+    public TotalsPreview previewTotals(long userId, String subjectCode, TotalsUpdate update, LocalDate upTo) {
+        return attendance.previewTotals(userId, subjectCode, update, upTo);
     }
+
+    public SemesterService.ClassCount countClasses(long userId, String subjectCode, LocalDate from, LocalDate to) {
+        return semester.count(userId, subjectCode, from, to);
+    }
+
+    public SemesterService.Outlook outlook(long userId, String subjectCode, LocalDate until) { return semester.outlook(userId, subjectCode, until); }
+
+    /** Class counts a portal percentage can stand for. Saves nothing. */
+    public SemesterService.PercentFit fitPercent(long userId, String subjectCode, BigDecimal percent, LocalDate upTo) {
+        return semester.fitPercent(userId, subjectCode, percent, upTo);
+    }
+
+    public LocalDate lastWorkingDay(long userId) { return semester.lastWorkingDay(userId); }
+
+    public Integer labCount(long userId, String subjectCode) { return semester.labCount(userId, subjectCode); }
 
     public PlannerResult daysOff(long userId, LocalDate from, LocalDate to) { return planner.daysOff(userId, from, to); }
 
@@ -119,8 +137,13 @@ public class StudentTools {
     public DayClasses timetableDay(long userId, LocalDate date) {
         String holiday = holidayRepository.findByUserId(userId).stream().filter(h -> h.getDay().equals(date)).map(Holiday::getName).findFirst().orElse(null);
         List<TimetableService.ClassItem> classes = holiday != null ? List.of()
-                : timetable.week(userId).days().getOrDefault(date.getDayOfWeek(), List.of());
+                : overBy(userId, date) ? List.of() : timetable.week(userId).days().getOrDefault(date.getDayOfWeek(), List.of());
         return new DayClasses(date, date.getDayOfWeek(), holiday, classes);
+    }
+
+    private boolean overBy(long userId, LocalDate date) {
+        LocalDate last = semester.lastWorkingDay(userId);
+        return last != null && date.isAfter(last);
     }
 
     /** The last classes the student marked one by one (imported totals have no single days). Newest first. */

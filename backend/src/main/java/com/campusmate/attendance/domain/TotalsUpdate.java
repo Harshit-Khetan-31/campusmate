@@ -31,17 +31,17 @@ public record TotalsUpdate(int attended, int total, boolean adjust) {
     }
 
     /**
-     * The baseline to store so that the live figures become {@code target}. Full figures count up to today. An adjustment keeps
+     * The baseline to store so that the live figures become {@code target}. Full figures count up to {@code asOf} (today, or the day the college updated them). An adjustment keeps
      * the old date, so classes that are not marked yet are still asked about; only when that is impossible (no baseline, or it
-     * would hold more attended than total) the target is stored as of today instead.
+     * would hold more attended than total) the target is stored as of that day instead.
      */
-    public static Baseline baseline(String code, Baseline old, Counts live, Counts target, boolean adjust, LocalDate today) {
+    public static Baseline baseline(String code, Baseline old, Counts live, Counts target, boolean adjust, LocalDate asOf) {
         if (adjust && old != null) {
             Counts moved = new Counts(old.attended() + target.attended() - live.attended(), old.total() + target.total() - live.total());
             if (possible(moved)) {
                 return new Baseline(code, moved.attended(), moved.total(), old.asOf());
             }
         }
-        return new Baseline(code, target.attended(), target.total(), today);
+        return new Baseline(code, target.attended(), target.total(), asOf);
     }
 }

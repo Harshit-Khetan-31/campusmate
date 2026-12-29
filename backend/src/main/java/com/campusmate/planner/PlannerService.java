@@ -2,23 +2,18 @@ package com.campusmate.planner;
 
 import com.campusmate.attendance.AttendanceBaselineRepository;
 import com.campusmate.attendance.AttendanceRecordRepository;
+import com.campusmate.attendance.CalendarService;
 import com.campusmate.attendance.domain.AttendanceLedger;
+import com.campusmate.attendance.domain.ClassCalendar;
 import com.campusmate.planner.domain.SkipPlanner;
 import com.campusmate.planner.domain.SkipPlanner.PlannedClass;
 import com.campusmate.planner.domain.SkipPlanner.PlannerResult;
 import com.campusmate.common.CampusMateException;
 import com.campusmate.common.ErrorCode;
-import com.campusmate.timetable.TimetableSlotRepository;
 import com.campusmate.user.UserService;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,16 +22,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class PlannerService {
 
-    private final TimetableSlotRepository slots;
-    private final HolidayRepository holidays;
+    private final CalendarService calendars;
     private final AttendanceBaselineRepository baselines;
     private final AttendanceRecordRepository records;
     private final UserService users;
 
-    public PlannerService(TimetableSlotRepository slots, HolidayRepository holidays, AttendanceBaselineRepository baselines,
+    public PlannerService(CalendarService calendars, AttendanceBaselineRepository baselines,
                           AttendanceRecordRepository records, UserService users) {
-        this.slots = slots;
-        this.holidays = holidays;
+        this.calendars = calendars;
         this.baselines = baselines;
         this.records = records;
         this.users = users;
@@ -53,22 +46,19 @@ public class PlannerService {
      *                  null: stay clear when the student has a clear percent, else the rule.
      */
     public PlannerResult daysOff(long userId, LocalDate from, LocalDate to, Boolean stayClear) {
-        Map<DayOfWeek, List<PlannedClass>> tt = new EnumMap<>(DayOfWeek.class);
-        slots.findByUserIdOrderByWeekdayAscStartTimeAsc(userId).forEach(s ->
-                tt.computeIfAbsent(s.getWeekday(), k -> new ArrayList<>()).add(new PlannedClass(s.getStartTime(), s.getSubjectCode())));
-        if (tt.isEmpty()) {
+        ClassCalendar calendar = calendars.of(userId);
+        if (calendar.week().isEmpty()) {
             throw new CampusMateException(ErrorCode.NO_DATA, "Add your timetable first, then I can plan days off.");
         }
-        Set<LocalDate> off = holidays.findByUserId(userId).stream().map(Holiday::getDay).collect(Collectors.toSet());
         Map<String, SkipPlanner.Counts> current = new TreeMap<>();
         AttendanceLedger.liveCounts(
                         baselines.findByUserId(userId).stream().map(b -> new AttendanceLedger.Baseline(b.getSubjectCode(), b.getAttended(), b.getTotal(), b.getAsOf())).toList(),
-                        records.findByUserId(userId).stream().map(r -> new AttendanceLedger.Mark(r.getSubjectCode(), r.getClassDate(), r.getSlotStart(), r.getStatus())).toList())
+                        calendar.weigh(records.findByUserId(userId).stream().map(r -> new AttendanceLedger.Mark(r.getSubjectCode(), r.getClassDate(), r.getSlotStart(), r.getStatus())).toList()))
                 .forEach((code, c) -> current.put(code, new SkipPlanner.Counts(c.attended(), c.total())));
         try {
             Integer clear = users.clearPercent(userId);
             boolean useClear = clear != null && (stayClear == null || stayClear);
-            return SkipPlanner.plan(from, to, tt, off, current, useClear ? clear : users.threshold(userId));
+            return SkipPlanner.plan(from, to, d -> calendar.on(d).stream().map(s -> new PlannedClass(s.start(), s.subjectCode(), s.countsAs())).toList(), current, useClear ? clear : users.threshold(userId));
         } catch (IllegalArgumentException e) {
             throw new CampusMateException(ErrorCode.VALIDATION_FAILED, e.getMessage());
         }

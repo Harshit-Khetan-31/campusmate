@@ -1,0 +1,26 @@
+{
+  "success": true,
+  "data": {
+    "reply": "One Java lab will count as 2 attendances instead of 1. Your saved totals stay, but labs you marked one by one are counted again. Tap below to save it.",
+    "mode": "ai",
+    "mood": "neutral",
+    "toolsUsed": [
+      "offer_lab_count"
+    ],
+    "suggestions": [],
+    "actions": [
+      {
+        "label": "Count Java lab as 2",
+        "type": "LAB_COUNT",
+        "labCount": {
+          "subjectCode": "CS303",
+          "subjectName": "Java Programming",
+          "countsAs": 2,
+          "was": 1
+        }
+      }
+    ],
+    "note": null
+  },
+  "error": null
+}

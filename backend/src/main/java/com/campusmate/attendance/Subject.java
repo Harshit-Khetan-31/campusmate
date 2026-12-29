@@ -36,6 +36,10 @@ public class Subject {
     @Column(length = 6)
     private String part;
 
+    /** Attendances one lab session counts as. */
+    @Column(name = "lab_counts_as", nullable = false)
+    private int labCountsAs = 1;
+
     protected Subject() {
     }
 
@@ -55,6 +59,8 @@ public class Subject {
     public String getFaculty() { return faculty; }
     public String getComponentOf() { return componentOf; }
     public String getPart() { return part; }
+    public int getLabCountsAs() { return labCountsAs; }
+    public void setLabCountsAs(int labCountsAs) { this.labCountsAs = labCountsAs; }
     public void setComponent(String componentOf, String part) {
         this.componentOf = componentOf;
         this.part = part;
