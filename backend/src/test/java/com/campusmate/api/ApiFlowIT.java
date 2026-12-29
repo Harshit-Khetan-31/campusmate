@@ -359,6 +359,69 @@ class ApiFlowIT {
         assertThat(getJson("/attendance/summary", b).path("subjects").size()).isPositive();
     }
 
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate db;
+
+    @Test
+    void deletingMyAccountRemovesEverythingOfMineAndNothingOfAnyoneElse() throws Exception {
+        String a = register(), b = register();
+        loadSample(a);
+        loadSample(b);
+        String email = getJson("/me", a).path("email").asText();
+        long idA = read(a).userId(), idB = read(b).userId();
+        String phone = login(email, ",\"remember\":true");
+        String summaryB = getJson("/attendance/summary", b).toString();
+        java.util.List<String> tables = db.queryForList("select table_name from information_schema.columns "
+                + "where column_name = 'user_id' and table_schema = current_schema()", String.class);
+        assertThat(tables).contains("subjects", "attendance_records", "grades", "subject_marks", "grading_schemes");
+
+        // no login, no password, wrong password, somebody else's id: nothing is deleted and the login stays good
+        mvc.perform(post("/me/delete").contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"password123\"}"))
+                .andExpect(status().isUnauthorized());
+        postJson("/me/delete", a, "{}", 400);
+        JsonNode wrong = postJson("/me/delete", a, "{\"password\":\"password124\",\"userId\":" + idB + "}", 400);
+        assertThat(wrong.path("error").path("code").asText()).isEqualTo("VALIDATION_FAILED");
+        assertThat(getJson("/attendance/summary", a).path("subjects").size()).isPositive();
+
+        // the right password, with somebody else's id sent along: only my account goes
+        assertThat(postJson("/me/delete", a, "{\"password\":\"password123\",\"userId\":" + idB + "}", 200)
+                .path("data").path("deleted").asBoolean()).isTrue();
+        assertThat(db.queryForObject("select count(*) from users where id = ?", Integer.class, idA)).isZero();
+        for (String t : tables) {
+            assertThat(db.queryForObject("select count(*) from " + t + " where user_id = ?", Integer.class, idA)).as(t).isZero();
+        }
+        for (String old : new String[]{a, phone}) {
+            mvc.perform(get("/me").header("Authorization", old)).andExpect(status().isUnauthorized());
+        }
+        assertThat(getJson("/attendance/summary", b).toString()).isEqualTo(summaryB);
+
+        // the password no longer works, and the email can start again with an empty account
+        mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"password\":\"password123\"}")).andExpect(status().isUnauthorized());
+        JsonNode again = json.readTree(mvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Again\",\"email\":\"" + email + "\",\"password\":\"password123\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
+        assertThat(again.path("user").path("hasData").asBoolean()).isFalse();
+        mvc.perform(get("/me").header("Authorization", a)).andExpect(status().isUnauthorized()); // old login, new account
+    }
+
+    /** A new table that forgets ON DELETE CASCADE would block deletion or leave a student's data behind. */
+    @Test
+    void everyTableWithStudentDataIsDeletedWithTheAccount() {
+        assertThat(db.queryForList("select conrelid::regclass::text from pg_constraint "
+                + "where contype = 'f' and confrelid = 'users'::regclass and confdeltype <> 'c'", String.class)).isEmpty();
+        assertThat(db.queryForList("select c.table_name from information_schema.columns c where c.column_name = 'user_id' "
+                + "and c.table_schema = current_schema() and not exists (select 1 from pg_constraint p where p.contype = 'f' "
+                + "and p.confrelid = 'users'::regclass and p.conrelid = c.table_name::regclass)", String.class)).isEmpty();
+    }
+
+    @Test
+    void guestsCannotDeleteTheirAccount() throws Exception {
+        JsonNode guest = json.readTree(mvc.perform(post("/auth/demo")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("data");
+        postJson("/me/delete", "Bearer " + guest.path("token").asText(), "{\"password\":\"password123\"}", 403);
+    }
+
     // ---------------------------------------------------------------- stay signed in
 
     String login(String email, String remember) throws Exception {

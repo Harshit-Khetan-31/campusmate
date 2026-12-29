@@ -126,3 +126,9 @@
 - Changes for existing students: periods of one lab that were both marked now count once. Saved totals do not change.
 - Real AI and basic mode were tried with the same sentences; browser at 1366 and 375 px in basic mode (Save, Update, Undo, Today after the semester). Not checked: a real phone, the live site, the real student's timetable.
 - Next: manual deploy on Render, then check the live site. Then U6.2.
+## Done 2026-12-29 (P2.4, server side: delete my account)
+- `POST /me/delete` with `{password}` (`user/AccountDeletion.java`). The database removes every row through ON DELETE CASCADE; no migration. A wrong password is 400, not 401, because the website signs out on 401. Limit: 10 tries per account in 15 minutes, kept in memory.
+- A test fails if a new table with `user_id` forgets ON DELETE CASCADE.
+- Fixed on the way: a login sent to `/auth/log%69n` skipped the per-network limit (70 of 70 tries got through in a test); `RateLimitFilter` now compares the decoded path.
+- Checked: 297 backend tests pass (37 on a throwaway Postgres, Java 21 container), frontend build ok; the Docker image was built and driven over HTTP. Security review done. Needs a manual deploy on Render.
+- Next for P2.4: a "Delete my account" button on Your data that asks for the password, then ends the login on this device.

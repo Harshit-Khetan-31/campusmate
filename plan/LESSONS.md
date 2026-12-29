@@ -16,3 +16,4 @@
 - Mate was only tested on the sample account, which has every kind of data, so "results but no internal marks" was never seen. Rule: test each question also on an account with only part of the data.
 - Another project was running on port 5173, so a browser check looked at the wrong site. Rule: start CampusMate on its own port with `--strictPort` for checks, and look at the page before trusting a result.
 - On 29 Dec the AI turned "5 jan" into January of the old year and Mate gave a wrong class count; all unit tests passed, because they used correct dates. Rule: dates from the AI go through `fixYears`, and new chat features are tried with the real AI, using the student's own sentences, before they count as done.
+- The per-network limit compared the raw web address, so a login sent to `/auth/log%69n` could skip it. Rule: security checks on a path must use the decoded path, the same one Spring uses to pick the endpoint.

@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 /**
  * Small in-memory per-IP limit on the public auth routes, so nobody can fill the free database with demo accounts
@@ -51,7 +52,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Rule rule = enabled && request.getMethod().equals("POST") ? ruleFor(request.getRequestURI()) : null;
+        Rule rule = enabled && request.getMethod().equals("POST") ? ruleFor(request) : null;
         if (rule != null && !allow(rule, request.getRemoteAddr(), System.currentTimeMillis())) {
             response.setStatus(ErrorCode.RATE_LIMITED.status().value());
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -62,9 +63,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    private static Rule ruleFor(String uri) {
+    /** Compares the decoded path, as Spring does when it picks the endpoint: "/auth/log%69n" is a login too. */
+    private static Rule ruleFor(HttpServletRequest request) {
+        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
         for (Rule r : RULES) {
-            if (uri.endsWith(r.route())) {
+            if (path.endsWith(r.route())) {
                 return r;
             }
         }

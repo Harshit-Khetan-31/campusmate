@@ -10,6 +10,8 @@ import com.campusmate.user.UserService.UserDto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.util.Map;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,11 +27,21 @@ public class MeController {
     public record SettingsRequest(@Min(50) @Max(100) int thresholdPercent, @Min(51) @Max(100) Integer clearPercent) {
     }
 
+    public record DeleteAccountRequest(@NotBlank @Size(max = 100) String password) {
+        /** Records print their fields; the password must never reach a log. */
+        @Override
+        public String toString() {
+            return "DeleteAccountRequest[password=hidden]";
+        }
+    }
+
+    private final AccountDeletion deletion;
     private final UserService users;
     private final SampleDataService sample;
     private final ImportService imports;
 
-    public MeController(UserService users, SampleDataService sample, ImportService imports) {
+    public MeController(AccountDeletion deletion, UserService users, SampleDataService sample, ImportService imports) {
+        this.deletion = deletion;
         this.users = users;
         this.sample = sample;
         this.imports = imports;
@@ -68,6 +80,13 @@ public class MeController {
     @DeleteMapping("/me/data")
     public ApiResponse<Map<String, Boolean>> deleteData() {
         imports.clearAll(CurrentUser.id());
+        return ApiResponse.ok(Map.of("deleted", true));
+    }
+
+    /** Deletes the signed-in student's account for good. POST because it carries the password in the body. */
+    @PostMapping("/me/delete")
+    public ApiResponse<Map<String, Boolean>> deleteAccount(@Valid @RequestBody DeleteAccountRequest r) {
+        deletion.delete(CurrentUser.id(), r.password());
         return ApiResponse.ok(Map.of("deleted", true));
     }
 }

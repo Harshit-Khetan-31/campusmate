@@ -19,6 +19,7 @@ Dates `YYYY-MM-DD`, times `HH:mm`. All numbers are computed in Java from the sig
 | PATCH | /subjects/{code}/component | `{componentOf: code|null, part: THEORY|LAB}` | `AttendanceSummary`. Links a subject as the theory/lab part of another (integrated course); null unlinks. 400 for itself, nesting or a bad part; 404 for an unknown subject |
 | PUT | /me/last-working-day | `{date|null}` (at most a year from today) | `User`. After this day no classes are counted, asked about or planned; null = not known. A new timetable or deleting the data clears a day that is over |
 | DELETE | /me/data | – | `{deleted:true}`: removes all of your imported data and check-ins; the account and settings stay |
+| POST | /me/delete | `{password}` | `{deleted:true}`: removes your account and everything in it, for good; every login of it stops working and the email can sign up again. A wrong password is **400** VALIDATION_FAILED (not 401: the login itself is still good) and deletes nothing. Guests get 403 (guest accounts are removed after 24 h). At most 10 tries per account in 15 minutes, then 429 RATE_LIMITED |
 
 ## Your data (import)
 | Method | Path | Body / query | Returns |

@@ -42,7 +42,7 @@ Order: P0 → P1.1-1.5 → P2.1, 2.5, 2.4, 2.3, 2.2, 2.7, 2.6, 2.8 → invite 5-
 - [x] **P2.1** (built 2026-12-27, plan/SIGNIN-PLAN.md) Stay signed in (localStorage + "keep me signed in", longer/rotating token, sign-out-this-device).
 - [ ] **P2.2** Continue with Google (`POST /auth/google`, ID token verified against Google JWKS).
 - [ ] **P2.3** Forgot password (hashed single-use token, 30 min, Brevo email, V3 migration).
-- [ ] **P2.4** Delete my account (`DELETE /me`, typed confirm).
+- [ ] **P2.4** Delete my account. Server built 2026-12-29 (`POST /me/delete`, password typed again); still to do: the button on "Your data".
 - [ ] **P2.5** /privacy and /terms pages + consent checkbox at sign-up.
 - [ ] **P2.6** Weekly backups + one tested restore (docs/DEPLOY.md).
 - [ ] **P2.7** Error tracking (Sentry free, PII scrubbed).
