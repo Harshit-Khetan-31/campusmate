@@ -1,13 +1,32 @@
-# Pings the backend every 10 minutes so Render's free plan does not put it to sleep (it sleeps after 15 idle minutes
-# and then needs 30-60 s to wake, which looks like "could not reach the server" on a slow network).
+# Backup only. GitHub really runs this every 4 to 8 hours, not every 10 minutes, so it cannot keep Render's free plan awake
+# (it sleeps after 15 idle minutes). The outside monitor in docs/DEPLOY.md section 7 does that job.
+# A sleeping server answers 502 at once and needs one to three minutes to start, so keep trying for about five minutes.
+# A failed run therefore means the server is really down; a "was asleep" warning means the outside monitor has stopped.
 name: keep-warm
 on:
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
+concurrency:
+  group: keep-warm
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Ping health endpoint
-        run: curl -fsS --retry 3 --retry-delay 10 --max-time 90 https://campusmate-01na.onrender.com/api/health
+        env:
+          URL: https://campusmate-01na.onrender.com/api/health
+        run: |
+          start=$SECONDS
+          while [ $((SECONDS - start)) -lt 300 ]; do
+            if curl -fsS --max-time 90 "$URL"; then
+              took=$((SECONDS - start))
+              echo " answered after ${took}s"
+              if [ "$took" -gt 15 ]; then echo "::warning::The server was asleep (${took}s to wake). Check the UptimeRobot monitor."; fi
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::No answer for five minutes. The server is down, not just asleep."
+          exit 1
